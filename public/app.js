@@ -138,7 +138,7 @@ window.onpageshow=e=>{if(e.persisted)openTool(id,mode)}
 function go(key='',kind=''){guard(()=>{if(key&&!id)history.pushState({workspace:true},'','#workspace');else if(!key)history.replaceState(null,'',location.pathname);openTool(key,kind)})}
 window.onpopstate=()=>{if(id&&dirty()){history.pushState({workspace:true},'','#workspace');go()}else openTool('','')}
 $('tools').onclick=$('back').onclick=$('home').onclick=()=>go()
-$('desk').onclick=()=>go('edit','Desk');$('batch').onclick=()=>go('any','Batch')
+$('workspace').onclick=()=>go('edit','Workspace');$('batch').onclick=()=>go('any','Batch')
 $('clear').onclick=()=>guard(()=>openTool(id,mode),'Clear files','Clear this workspace?')
 $('theme').onclick=()=>document.documentElement.classList.toggle('dark')
 $('share').onclick=async()=>{try{await navigator.clipboard.writeText(location.origin);toast('Site link copied')}catch{toast(location.origin)}}
@@ -154,16 +154,18 @@ function field(k,label,v='',kind='text',parent=$('options')){
  return e
 }
 const get=k=>$('opt-'+k)?.value??''
+function runLabel(){return busy?'Processing…':mode==='Workspace'?'Apply operation':id==='cert'?'Sign selected PDFs':multi.includes(id)?'Combine & download':'Process & download'}
 function openTool(key,kind=''){
  cleanup();id=key;mode=kind;$('catalog').hidden=!!key;$('space').hidden=!key;window.scrollTo(0,0)
- for(const n of ['tools','desk','batch'])$(n).classList.toggle('active',n===(mode.toLowerCase()||'tools'))
+ for(const n of ['tools','workspace','batch'])$(n).classList.toggle('active',n===(mode.toLowerCase()||'tools'))
+ $('workspace-flow').hidden=mode!=='Workspace';$('space').classList.toggle('workspace-mode',mode==='Workspace');$('workspace-note').textContent=mode==='Workspace'?'Results are held in this tab only. Download a copy before leaving.':'Save your downloads before leaving. Changes stay in this tool only.'
  if(!key)return
  const [_,name,desc]=defsById[id]
  $('heading').textContent=mode?mode+' · '+name:name
  $('hint').textContent=desc+' '+(types[id]?(id==='images'?'Use the arrows or drag to change file order.':id==='html'?'Headings, paragraphs, lists and simple tables are supported. No scripts, CSS or external media.':id==='txt'?'Use a UTF-8 text file.':'Modern Office formats. Word supports headings, tables and embedded pictures; Excel uses saved values; slides include basic text and pictures. Review the layout.'):id==='compress'?'Image compression flattens pages and removes searchable text and active fields.':id==='repair'?'Recovery is best effort. Keep the original.':id==='edit'?'Overlays do not remove underlying text. Use Redact PDF for permanent removal.':id==='redact'?'This creates a new raster PDF with selected regions blacked out. All searchable text, links, forms and signatures are removed. Keep the original.':id==='ocr'?'English OCR runs locally. Accuracy depends on scan quality; verify the TXT result.':id==='cert'?'Check the output in a signature validator. No timestamp service is used.':'Changing a PDF can invalidate existing digital signatures.')
  $('picker').accept=types[id]||'.pdf';$('picker').multiple=!visual.includes(id)
- $('run').textContent=id==='cert'?'Sign selected PDFs':multi.includes(id)?'Combine & download':'Process & download'
- if(mode){const choices=defs.filter(d=>mode==='Desk'?!types[d[0]]:!visual.includes(d[0])&&!multi.includes(d[0]));const select=field('tool','Choose operation',choices.map(d=>d[1]));select.value=name;select.onchange=()=>{const next=choices.find(d=>d[1]===select.value)[0];select.value=name;go(next,mode)}}
+ $('run').textContent=runLabel()
+ if(mode){const choices=defs.filter(d=>mode==='Workspace'?!types[d[0]]:!visual.includes(d[0])&&!multi.includes(d[0]));const select=field('tool','Choose operation',choices.map(d=>d[1]));select.value=name;select.onchange=()=>{const next=choices.find(d=>d[1]===select.value)[0];select.value=name;go(next,mode)}}
  if(['rotate','delete','extract','organize','split','jpg','png','water','numbers','ocr'].includes(id))field('range',id==='split'?'Groups, e.g. 1-3; 4-5 (blank splits every page)':'Pages in order, e.g. 3, 1-2 (blank = all)').maxLength=2000
  if(id==='rotate')field('degrees','Clockwise rotation',['90','180','270'])
  if(id==='ocr'){field('ocrOutput','Output format',['Text file','Searchable PDF']);make('p','Searchable PDF rebuilds pages as images with an invisible recognized text layer. Forms, links, and signatures are not preserved.',$('options'),'muted')}
@@ -183,7 +185,7 @@ function openTool(key,kind=''){
  const details=make('details','',$('options'));make('summary','Find & replace existing text',details)
  field('findText','Find on all pages','','text',details)
  field('replacement','Replace with','','text',details)
- make('p','For single text runs in standard fonts. Replacement appears in the download. Longer text can overlap.',details,'muted')
+ make('p','For single text runs in standard fonts. Replacement appears in the processed result. Longer text can overlap.',details,'muted')
  }
  field('mark','Click the page to place',items)
  field('label',id==='form'?'Field name':'Text','')
@@ -212,7 +214,7 @@ function list(){
  button('×',r,()=>guard(()=>{if(files.length===1)openTool(id,mode);else{files.splice(i,1);list()}},'Clear file','Remove selected file?')).hidden=files.length>1
  if(files.length>1)button('Remove',r,()=>guard(()=>{files.splice(i,1);list()},'Remove file','Remove this file?',f.name))
  })
- $('run').disabled=!files.length||busy; $('run').textContent=busy?'Processing…':id==='cert'?'Sign selected PDFs':multi.includes(id)?'Combine & download':'Process & download'
+ $('run').disabled=!files.length||busy; $('run').textContent=runLabel()
 }
 async function add(arr){
  if(!arr.length||busy)return
@@ -291,8 +293,9 @@ $('sheet').onclick=async e=>{
  marks.push(m);paint()
 }
 function result(blob,name){
+ if(mode==='Workspace'){draft=null;urls.forEach(u=>URL.revokeObjectURL(u));urls=[];$('results').replaceChildren();make('p','Result ready in this tab',$('results'),'workspace-result-label')}
  const url=URL.createObjectURL(blob);urls.push(url)
- const a=make('a','Download '+name,$('results'));a.href=url;a.download=name;a.click()
+ const a=make('a','Download '+name,$('results'));a.href=url;a.download=name;if(mode!=='Workspace')a.click()
 }
 $('run').onclick=async()=>{
  if(!files.length||busy)return
@@ -310,13 +313,13 @@ $('run').onclick=async()=>{
  opts.check()
  if(output.length===1){
  result(output[0].blob,output[0].name)
- if(mode==='Desk'&&output[0].name.endsWith('.pdf')){
+ if(mode==='Workspace'&&output[0].name.endsWith('.pdf')){
  draft=new File([output[0].blob],output[0].name,{type:'application/pdf'})
  $('continue')?.remove()
  const wrap=make('div','',$('results'));wrap.id='continue'
  const choices=defs.filter(d=>!types[d[0]]&&d[0]!=='merge')
  const dest=field('next','Use this result in',choices.map(d=>d[1]),'text',wrap)
- button('Continue with PDF',wrap,()=>{const file=draft,next=choices[dest.selectedIndex][0];guard(()=>{openTool(next,'Desk');add([file])},'Continue','Continue with this result?',file.name)})
+ button('Continue with PDF',wrap,()=>{const file=draft,next=choices[dest.selectedIndex][0];if(!file||busy)return;guard(()=>{openTool(next,'Workspace');add([file])},'Continue','Continue with this result?',file.name)})
  }
  }
  else if(output.length){const zip=await saveZip(output);opts.check();result(zip,'toolbox-'+tool+'.zip')}

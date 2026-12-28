@@ -114,12 +114,18 @@ async function startServer(){
   try{await convert('delete',[f],opts);results.push(['empty-delete','FAIL']);}catch{results.push(['empty-delete','PASS'])}
   return {results,signature};
  },{bytes:[...bytes],png:fixture.png,p12:[...p12]});
- // Desk transitions preserve the result and clear prior workspace only on confirmation.
- await page.locator('#desk').click();await page.locator('#picker').setInputFiles(pdfFixture);await page.locator('#preview').waitFor();
- await page.locator('#opt-mark').selectOption('Text');await page.locator('#opt-label').fill('Desk edit');await page.locator('#sheet').click({position:{x:40,y:40}});
- const d1=page.waitForEvent('download');await page.locator('#run').click();await d1;await page.getByRole('button',{name:'Continue with PDF'}).waitFor();
+ // Workspace applies locally, preserves results through the next operation, and only downloads on explicit request.
+ await page.locator('#workspace').click();await page.locator('#picker').setInputFiles(pdfFixture);await page.locator('#preview').waitFor();
+ await page.locator('#opt-mark').selectOption('Text');await page.locator('#opt-label').fill('Workspace edit');await page.locator('#sheet').click({position:{x:40,y:40}});
+ let autoDownloads=0;const countDownload=()=>autoDownloads++;page.on('download',countDownload);
+ assert.equal(await page.locator('#run').innerText(),'Apply operation');await page.locator('#run').click();await page.getByRole('button',{name:'Continue with PDF'}).waitFor();
+ assert.equal(autoDownloads,0);assert(await page.locator('#results a[download]').isVisible());
  await page.locator('#opt-next').selectOption('Rotate PDF');await page.getByRole('button',{name:'Continue with PDF'}).click();await page.locator('#stay').click();assert(await page.locator('#continue').isVisible());
  await page.getByRole('button',{name:'Continue with PDF'}).click();await page.locator('#discard').click();await page.waitForFunction(()=>document.querySelector('#heading').textContent.includes('Rotate PDF'));assert.equal(await page.locator('#list .row').count(),1);
+ await page.locator('#opt-range').fill('1');await page.locator('#run').click();await page.getByRole('button',{name:'Continue with PDF'}).waitFor();assert.equal(autoDownloads,0);
+ const finalDownload=page.waitForEvent('download');await page.locator('#results a[download]').click();const finalPDF=await finalDownload;await finalPDF.saveAs(out('workspace-final.pdf'));assert.equal(autoDownloads,1);
+ const finalDoc=await PDFDocument.load(fs.readFileSync(out('workspace-final.pdf')));assert.equal(finalDoc.getPage(0).getRotation().angle,90);assert.equal(finalDoc.getPageCount(),3);page.off('download',countDownload);
+ console.log('PASS Workspace: local apply, no automatic download, continue with PDF, explicit download, preserved rotation and pages');
  await page.locator('#back').click();await page.locator('#discard').click();
  // Batch partial failure: archive contains successful result, invalid input reported.
  await page.locator('#batch').click();await page.locator('#picker').setInputFiles([{name:'good.txt',mimeType:'text/plain',buffer:Buffer.from('Batch text')},{name:'bad.docx',mimeType:'application/octet-stream',buffer:Buffer.from('bad archive')}]);
