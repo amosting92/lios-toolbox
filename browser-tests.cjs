@@ -61,9 +61,17 @@ async function startServer(){
  // Full browser path: select, preview, place mark on a rotated page, preserve on cancel, export.
  await page.getByRole('button',{name:/^Edit PDF /}).click();await page.locator('#picker').setInputFiles(pdfFixture);await page.locator('#preview').waitFor();
  await page.locator('#next').click();await page.waitForFunction(()=>document.querySelector('#counter').textContent==='2 of 3'&&!document.querySelector('#preview').hidden);
- await page.locator('#opt-label').fill('ROTATED MARK');await page.locator('#sheet').click({position:{x:50,y:60}});await page.locator('#marks span').waitFor();
- await page.locator('#back').click();await page.locator('#leave').waitFor();await page.locator('#stay').click();assert.equal(await page.locator('#marks span').count(),1);
+ assert.equal(await page.locator('#opt-label').count(),0);await page.locator('#sheet').click({position:{x:50,y:60}});
+ const inline=page.locator('#marks .inline-value');await inline.fill('ROTATED MARK');await page.locator('#opt-sizePt').fill('24');await page.locator('#opt-color').fill('#c42552');await page.locator('#opt-font').selectOption('Serif');await page.locator('#style-bold').click();await page.locator('#style-italic').click();
+ assert.equal(await inline.inputValue(),'ROTATED MARK');assert.equal(await inline.evaluate(e=>getComputedStyle(e).color),'rgb(196, 37, 82)');assert.equal(await inline.evaluate(e=>getComputedStyle(e).fontWeight),'700');
+ const moving=page.locator('.inline-move'),before=await inline.boundingBox(),h=await moving.boundingBox();await page.mouse.move(h.x+h.width/2,h.y+h.height/2);await page.mouse.down();await page.mouse.move(h.x+h.width/2+32,h.y+h.height/2+19,{steps:6});await page.mouse.up();
+ const after=await inline.boundingBox();assert(after.x>before.x+20&&after.y>before.y+10,'move text');
+ await inline.fill('ROTATED MARK EDITED');await page.screenshot({path:out('direct-editor.png'),fullPage:false});
+ await page.locator('#sheet').click({position:{x:160,y:160}});await page.locator('#marks .inline-value').last().fill('DELETE ME');await page.locator('#marks .inline-actions button[aria-label="Remove text"]').last().click();assert.equal(await inline.count(),1);
+ await inline.focus();assert.equal(await page.locator('#opt-sizePt').inputValue(),'24');
+ await page.locator('#back').click();await page.locator('#leave').waitFor();await page.locator('#stay').click();assert.equal(await page.locator('#marks .inline-value').count(),1);
  const editedPromise=page.waitForEvent('download');await page.locator('#run').click();const edited=await editedPromise;await edited.saveAs(out('edited.pdf'));
+ const actual=await page.evaluate(async bytes=>{const {readPDF}=await import('/engine.js'),pdf=await readPDF(new Uint8Array(bytes));try{const p=await pdf.getPage(2),items=(await p.getTextContent()).items;return items.find(x=>x.str==='ROTATED MARK EDITED')}finally{await pdf.destroy()}},[...fs.readFileSync(out('edited.pdf'))]);assert(actual);assert(Math.abs(Math.hypot(actual.transform[0],actual.transform[1])-24)<.1);assert(!JSON.stringify(actual).includes('DELETE ME'));console.log('PASS Direct text: type, edit, size, color, font style, drag, delete, rotated PDF export');
  await page.locator('#back').click();await page.locator('#discard').click();
  // OCR fixture is a pure scanned image, not selectable text. No upload.
  const fixture=await page.evaluate(async()=>{const pdf=await PDFLib.PDFDocument.create(),c=document.createElement('canvas');c.width=1200;c.height=700;const x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,c.width,c.height);x.fillStyle='black';x.font='bold 60px sans-serif';x.fillText('LOCAL OCR TEST',75,140);x.font='42px sans-serif';x.fillText('Document privacy stays on device.',75,260);const png=await new Promise(ok=>c.toBlob(ok,'image/png'));const im=await pdf.embedPng(await png.arrayBuffer());pdf.addPage([600,350]).drawImage(im,{x:0,y:0,width:600,height:350});return {scan:Array.from(await pdf.save()),png:Array.from(new Uint8Array(await png.arrayBuffer()))}})
@@ -129,8 +137,8 @@ async function startServer(){
  await page.screenshot({path:out('workspace-overview.png'),fullPage:false});
  const tool=key=>page.locator('[data-workspace-tool="'+key+'"]');
  await tool('edit').click();await page.locator('#preview').waitFor();
- await page.locator('#opt-mark').selectOption('Text');await page.locator('#opt-label').fill('Workspace edit');await page.locator('#sheet').click({position:{x:40,y:40}});
- await tool('rotate').click();await page.locator('#leave').waitFor();await page.locator('#stay').click();assert.equal(await page.locator('#marks span').count(),1);
+ await page.locator('#opt-mark').selectOption('Text');await page.locator('#sheet').click({position:{x:40,y:40}});await page.locator('#marks .inline-value').fill('Workspace edit');
+ await tool('rotate').click();await page.locator('#leave').waitFor();await page.locator('#stay').click();assert.equal(await page.locator('#marks .inline-value').count(),1);
  let autoDownloads=0;const countDownload=()=>autoDownloads++;page.on('download',countDownload);
  assert.equal(await page.locator('#run').innerText(),'Apply to document');await page.locator('#run').click();await page.waitForFunction(()=>document.querySelector('#workspace-status').textContent.includes('Edit PDF applied'));
  assert.equal(autoDownloads,0);assert(await page.locator('#workspace-undo').isEnabled());
