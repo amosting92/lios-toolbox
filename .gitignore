@@ -7,3 +7,13 @@ public/*-license.txt
 *.zip
 .env*
 .dev.vars*
+public/security.mjs
+public/notices.txt
+public/word.js
+public/slides.js
+public/zip.js
+*.p12
+*.pfx
+bundle/
+sample.*
+
