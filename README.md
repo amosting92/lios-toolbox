@@ -11,7 +11,7 @@
 - Merge, split, compress, rotate, delete, extract and reorder pages.
 - Edit simple text, add overlays, fill forms, place signature images and prepare interactive fields. Add watermarks or page numbers, edit metadata or attempt a PDF rewrite.
 - Protect with AES-256, remove protection using the known password or sign using a P12/PFX digital ID.
-- Use Workspace to apply operations locally, carry the PDF result into another operation without downloading, and download explicitly when ready. Batch runs each input separately and packs multiple outputs in a ZIP. Click the Find icon to open the tool search; Ctrl/Cmd + K also opens it. Escape or the icon closes it.
+- Workspace opens supported files into one local working PDF. Choose a categorized operation, edit or arrange pages, and apply in place. Undo/redo holds a bounded history in memory (up to eight prior snapshots, max 250 MB including the current PDF). Export tools preserve the working PDF, and Download PDF saves the current version. Add more supported files to append pages. Batch runs each input separately and packs multiple outputs in a ZIP. Click the Find icon to open the tool search; Ctrl/Cmd + K also opens it. Escape or the icon closes it.
 
 ## What to expect
 
