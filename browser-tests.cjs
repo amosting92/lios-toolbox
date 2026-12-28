@@ -114,19 +114,34 @@ async function startServer(){
   try{await convert('delete',[f],opts);results.push(['empty-delete','FAIL']);}catch{results.push(['empty-delete','PASS'])}
   return {results,signature};
  },{bytes:[...bytes],png:fixture.png,p12:[...p12]});
- // Workspace applies locally, preserves results through the next operation, and only downloads on explicit request.
- await page.locator('#workspace').click();await page.locator('#picker').setInputFiles(pdfFixture);await page.locator('#preview').waitFor();
+ // Reference-inspired, original file-first Workspace: categorized sidebar, current PDF, apply, undo/redo, separate exports.
+ await page.locator('#workspace').click();assert(await page.locator('#workspace-empty').isVisible());assert(!(await page.locator('#operation-layout').isVisible()));
+ await page.locator('#workspace-picker').setInputFiles(pdfFixture);await page.locator('#workspace-toolrail').waitFor();await page.locator('#tiles .tile').first().waitFor();
+ await page.waitForFunction(()=>document.querySelector('#workspace-details').textContent.includes('3 pages'));assert.equal(await page.locator('[data-workspace-tool]').count(),24);assert.equal(await page.locator('#opt-tool').count(),0);
+ for(const width of [320,390,768,1366]){await page.setViewportSize({width,height:768});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Workspace overflow '+width)}
+ await page.screenshot({path:out('workspace-overview.png'),fullPage:false});
+ const tool=key=>page.locator('[data-workspace-tool="'+key+'"]');
+ await tool('edit').click();await page.locator('#preview').waitFor();
  await page.locator('#opt-mark').selectOption('Text');await page.locator('#opt-label').fill('Workspace edit');await page.locator('#sheet').click({position:{x:40,y:40}});
+ await tool('rotate').click();await page.locator('#leave').waitFor();await page.locator('#stay').click();assert.equal(await page.locator('#marks span').count(),1);
  let autoDownloads=0;const countDownload=()=>autoDownloads++;page.on('download',countDownload);
- assert.equal(await page.locator('#run').innerText(),'Apply operation');await page.locator('#run').click();await page.getByRole('button',{name:'Continue with PDF'}).waitFor();
- assert.equal(autoDownloads,0);assert(await page.locator('#results a[download]').isVisible());
- await page.locator('#opt-next').selectOption('Rotate PDF');await page.getByRole('button',{name:'Continue with PDF'}).click();await page.locator('#stay').click();assert(await page.locator('#continue').isVisible());
- await page.getByRole('button',{name:'Continue with PDF'}).click();await page.locator('#discard').click();await page.waitForFunction(()=>document.querySelector('#heading').textContent.includes('Rotate PDF'));assert.equal(await page.locator('#list .row').count(),1);
- await page.locator('#opt-range').fill('1');await page.locator('#run').click();await page.getByRole('button',{name:'Continue with PDF'}).waitFor();assert.equal(autoDownloads,0);
- const finalDownload=page.waitForEvent('download');await page.locator('#results a[download]').click();const finalPDF=await finalDownload;await finalPDF.saveAs(out('workspace-final.pdf'));assert.equal(autoDownloads,1);
- const finalDoc=await PDFDocument.load(fs.readFileSync(out('workspace-final.pdf')));assert.equal(finalDoc.getPage(0).getRotation().angle,90);assert.equal(finalDoc.getPageCount(),3);page.off('download',countDownload);
- console.log('PASS Workspace: local apply, no automatic download, continue with PDF, explicit download, preserved rotation and pages');
- await page.locator('#back').click();await page.locator('#discard').click();
+ assert.equal(await page.locator('#run').innerText(),'Apply to document');await page.locator('#run').click();await page.waitForFunction(()=>document.querySelector('#workspace-status').textContent.includes('Edit PDF applied'));
+ assert.equal(autoDownloads,0);assert(await page.locator('#workspace-undo').isEnabled());
+ await tool('rotate').click();await page.locator('#opt-range').fill('1');await page.locator('#run').click();await page.waitForFunction(()=>document.querySelector('#workspace-status').textContent.includes('Rotate PDF applied'));assert.equal(autoDownloads,0);
+ async function workingPDF(name){const downloading=page.waitForEvent('download');await page.locator('#workspace-download').click();const d=await downloading;await d.saveAs(out(name));return PDFDocument.load(fs.readFileSync(out(name)))}
+ let finalDoc=await workingPDF('workspace-final.pdf');assert.equal(finalDoc.getPage(0).getRotation().angle,90);assert.equal(finalDoc.getPageCount(),3);
+ await page.locator('#workspace-undo').click();await page.waitForFunction(()=>document.querySelector('#workspace-status').textContent.includes('Previous version'));assert.equal((await workingPDF('workspace-undo.pdf')).getPage(0).getRotation().angle,0);
+ await page.locator('#workspace-redo').click();await page.waitForFunction(()=>document.querySelector('#workspace-status').textContent.includes('Operation restored'));assert.equal((await workingPDF('workspace-redo.pdf')).getPage(0).getRotation().angle,90);
+ await tool('docx').click();await page.locator('#tiles .readonly-thumb').first().waitFor();assert.equal(await page.locator('#run').innerText(),'Prepare export');await page.locator('#run').click();await page.locator('#results a[download]').waitFor();assert.equal(autoDownloads,3);
+ const exported=page.waitForEvent('download');await page.locator('#results a[download]').click();const wordExport=await exported;await wordExport.saveAs(out('workspace-export.docx'));assert.equal(autoDownloads,4);assert((await JSZip.loadAsync(fs.readFileSync(out('workspace-export.docx')))).file('word/document.xml'));
+ await page.locator('#workspace-pages').click();assert.equal((await workingPDF('workspace-after-export.pdf')).getPage(0).getRotation().angle,90);assert.equal(autoDownloads,5);
+ await page.locator('#workspace-picker').setInputFiles({name:'append.txt',mimeType:'text/plain',buffer:Buffer.from('Locally appended text')});await page.waitForFunction(()=>document.querySelector('#workspace-status').textContent.includes('Files added'));await page.waitForFunction(()=>document.querySelector('#workspace-details').textContent.includes('4 pages'));assert.equal((await workingPDF('workspace-combined.pdf')).getPageCount(),4);
+ await page.locator('#workspace-undo').click();assert.equal((await workingPDF('workspace-append-undo.pdf')).getPageCount(),3);
+ await page.getByRole('button',{name:'Rotate left page 1',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#workspace-status').textContent.includes('Page 1 rotated'));assert.equal((await workingPDF('workspace-quick-rotate.pdf')).getPage(0).getRotation().angle,0);
+ await page.getByRole('button',{name:'Remove page 3',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#workspace-status').textContent.includes('Page 3 removed'));assert.equal((await workingPDF('workspace-quick-remove.pdf')).getPageCount(),2);await page.locator('#workspace-undo').click();assert.equal((await workingPDF('workspace-quick-undo.pdf')).getPageCount(),3);
+ page.off('download',countDownload);await page.locator('#workspace-close').click();await page.locator('#discard').click();assert(await page.locator('#workspace-empty').isVisible());assert(!(await page.locator('#workspace-download').isVisible()));assert(!(await page.locator('#workspace-undo').isEnabled()));
+ console.log('PASS Workspace: all 24 categorized tools, responsive sidebar, initial import, edit, rotate, undo/redo, export copy, append TXT, explicit download and clear');
+ await page.locator('#back').click();
  // Batch partial failure: archive contains successful result, invalid input reported.
  await page.locator('#batch').click();await page.locator('#picker').setInputFiles([{name:'good.txt',mimeType:'text/plain',buffer:Buffer.from('Batch text')},{name:'bad.docx',mimeType:'application/octet-stream',buffer:Buffer.from('bad archive')}]);
  const batch=page.waitForEvent('download');await page.locator('#run').click();await batch;await page.waitForFunction(()=>document.querySelector('#msg').textContent.includes('bad.docx'));assert.match(await page.locator('#msg').innerText(),/1 file ready/);
