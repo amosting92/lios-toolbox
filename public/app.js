@@ -136,17 +136,30 @@ function cleanup(){
 }
 window.onpagehide=()=>{cleanup();resetWorkspace();pending=null;$('leave').close()}
 window.onpageshow=e=>{if(e.persisted)openTool(id,mode)}
-function go(key='',kind=''){guard(()=>{if(key&&!id)history.pushState({workspace:true},'','#workspace');else if(!key)history.replaceState(null,'',location.pathname);openTool(key,kind)})}
-window.onpopstate=()=>{if(id&&dirty()){history.pushState({workspace:true},'','#workspace');go()}else openTool('','')}
-$('tools').onclick=$('back').onclick=$('home').onclick=()=>go()
-$('workspace').onclick=()=>mode==='Workspace'?switchWorkspace('organize'):go('organize','Workspace');$('batch').onclick=()=>go('any','Batch')
+function showPage(section){
+ $('landing').hidden=section!=='home';$('catalog').hidden=section!=='tools';$('about-page').hidden=section!=='about';$('space').hidden=true
+ for(const name of ['tools','workspace','about']){$(name).classList.toggle('active',section===name);if(section===name)$(name).setAttribute('aria-current','page');else $(name).removeAttribute('aria-current')}
+ window.scrollTo(0,0)
+}
+function routePage(section,push=true){guard(()=>{openTool('','');if(push){const path=section==='home'?location.pathname:'#'+section;if(location.hash!==(section==='home'?'':'#'+section))history.pushState({section},'',path)}showPage(section)})}
+function go(key='',kind=''){if(!key){routePage('tools');return}guard(()=>{if(!id)history.pushState({workspace:true},'','#workspace');openTool(key,kind)})}
+window.onpopstate=()=>{
+ if(id&&dirty()){history.pushState({workspace:true},'','#workspace');routePage('tools');return}
+ if(location.hash==='#workspace'){openTool('organize','Workspace');return}
+ openTool('','');showPage(location.hash==='#about'?'about':location.hash==='#tools'?'tools':'home')
+}
+$('tools').onclick=$('back').onclick=$('home-tools').onclick=$('about-tools').onclick=()=>routePage('tools')
+$('home').onclick=()=>routePage('home')
+$('about').onclick=$('home-about').onclick=()=>routePage('about')
+$('workspace').onclick=$('home-workspace').onclick=()=>mode==='Workspace'?switchWorkspace('organize'):go('organize','Workspace')
+$('batch').onclick=()=>go('any','Batch')
 $('clear').onclick=()=>mode==='Workspace'?switchWorkspace('organize'):guard(()=>openTool(id,mode),'Clear files','Clear this workspace?')
 $('theme').onclick=()=>document.documentElement.classList.toggle('dark')
 $('share').onclick=async()=>{try{await navigator.clipboard.writeText(location.origin);toast('Site link copied')}catch{toast(location.origin)}}
 window.onkeydown=e=>{
  if($('leave').open||$('welcome').open)return
  if(e.key==='Escape'&&!$('catalog').hidden&&!$('find').hidden){e.preventDefault();setFind(false);return}
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();guard(()=>{if(id){history.replaceState(null,'',location.pathname);openTool('','')}setFind(true)})}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();guard(()=>{if($('catalog').hidden){openTool('','');history.pushState({section:'tools'},'','#tools');showPage('tools')}setFind(true)})}
 }
 function field(k,label,v='',kind='text',parent=$('options')){
  const l=make('label',label,parent);const e=make(Array.isArray(v)?'select':'input',undefined,l);e.id='opt-'+k
@@ -254,8 +267,8 @@ async function openWorkspaceFiles(arr){
 }
 
 function openTool(key,kind=''){
- cleanup();if(kind!=='Workspace')resetWorkspace();id=key;mode=kind;$('catalog').hidden=!!key;$('space').hidden=!key;window.scrollTo(0,0)
- for(const n of ['tools','workspace','batch'])$(n).classList.toggle('active',n===(mode.toLowerCase()||'tools'))
+ cleanup();if(kind!=='Workspace')resetWorkspace();id=key;mode=kind;$('landing').hidden=true;$('about-page').hidden=true;$('catalog').hidden=!!key;$('space').hidden=!key;window.scrollTo(0,0)
+ for(const n of ['tools','workspace','about']){const active=n===(mode==='Workspace'?'workspace':'tools');$(n).classList.toggle('active',active);if(active)$(n).setAttribute('aria-current','page');else $(n).removeAttribute('aria-current')}
  $('space').classList.toggle('workspace-mode',mode==='Workspace');$('workspace-note').textContent=mode==='Workspace'?'Results are held in this tab only. Download a copy before leaving.':'Save your downloads before leaving. Changes stay in this tool only.'
  if(!key){workspaceUI();return}
  const [_,name,desc]=defsById[id]
@@ -419,9 +432,7 @@ $('run').onclick=async()=>{
  $('msg').textContent=(output.length?output.length+(output.length===1?' file ready. ':' files ready. '):'')+errors.join(' ')
  }finally{if(v===version){jobCancel=null;busy=false;$('options').inert=false;list()}}
 }
-openTool('','')
-
-
+if(location.hash==='#workspace')openTool('organize','Workspace');else{openTool('','');showPage(location.hash==='#about'?'about':location.hash==='#tools'?'tools':'home')}
 
 async function pageTiles(file){
  const v=version,k=id

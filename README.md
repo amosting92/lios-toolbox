@@ -2,6 +2,8 @@
 
 [Open the toolbox](https://tools.liospov.com) in a modern browser. No account is needed. First-time visitors see a privacy and responsible-use welcome screen; only its acknowledgment is stored locally. Open Privacy & use in the footer to revisit it.
 
+The Homepage introduces the app; Tools includes the full catalog and Batch Processing, Workspace provides document-first editing, and About explains privacy and limitations.
+
 ## Tools
 
 - Convert images, UTF-8 text, HTML headings/lists/tables, DOCX, XLSX and PPTX into PDFs individually or in a mixed batch.

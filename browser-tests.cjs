@@ -22,7 +22,7 @@ async function startServer(){
  try{
  const page=await browser.newPage({viewport:{width:1366,height:768},acceptDownloads:true});const errors=[],violations=[],requests=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'||m.text().includes('Content Security Policy'))violations.push(m.text())});page.on('request',r=>requests.push([r.method(),r.url()]));
- await page.goto(origin);await page.locator('.card').first().waitFor();
+ await page.goto(origin);await page.locator('#landing').waitFor();
  const welcome=page.locator('#welcome'),agree=page.locator('#welcome-input'),start=page.locator('#welcome-start');
  assert(await welcome.isVisible());assert(await start.isDisabled());await page.keyboard.press('Escape');assert(await welcome.isVisible());
  assert(!(await agree.isChecked()));assert(await start.isDisabled());
@@ -33,6 +33,13 @@ async function startServer(){
  const fresh=await browser.newPage({viewport:{width:390,height:640}});await fresh.goto(origin);assert(await fresh.locator('#welcome').isVisible());await fresh.close();
  await page.setViewportSize({width:1366,height:768});
  console.log('PASS Welcome: first visit, unchecked acknowledgment, Escape guard, responsive, remembered acknowledgment, privacy revisit, new browser');
+ assert(await page.locator('#landing').isVisible());assert(!(await page.locator('#catalog').isVisible()));assert.equal(await page.locator('header nav button').allTextContents().then(x=>x.join(',')),'Tools,Workspace,About');
+ for(const width of [320,390,768,1366]){await page.setViewportSize({width,height:768});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'landing overflow '+width)}
+ await page.screenshot({path:out('homepage.png'),fullPage:false});
+ await page.locator('#home-about').click();assert(await page.locator('#about-page').isVisible());assert(!(await page.locator('#catalog').isVisible()));await page.locator('#home').click();assert(await page.locator('#landing').isVisible());
+ await page.locator('#home-tools').click();assert(await page.locator('#catalog').isVisible());assert(await page.locator('#batch').isVisible());assert(!(await page.locator('#landing').isVisible()));assert.equal(await page.locator('header #batch').count(),0);
+ await page.reload();assert(await page.locator('#catalog').isVisible());
+ console.log('PASS navigation: hero homepage, brand return, About, Tools catalog, Batch inside Tools, refresh routing');
  assert.equal(await page.locator('.card').count(),32);
  const find=page.locator('#find'),toggle=page.locator('#find-toggle');
  assert(!(await find.isVisible()));assert.equal(await toggle.getAttribute('aria-expanded'),'false');assert.equal(await page.locator('kbd').count(),0);
