@@ -1,0 +1,27 @@
+name: Browser dependencies
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/browser.yml']
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          npm install --ignore-scripts --no-audit --no-fund @libpdf/core@0.5.3 esbuild@0.25.12
+          mkdir dist
+          echo "export { PDF, P12Signer } from '@libpdf/core'" > entry.js
+          node_modules/.bin/esbuild entry.js --bundle --minify --platform=browser --format=esm --outfile=dist/security.mjs
+          find node_modules -iname 'license*' -type f | sort | while read f; do echo "$f"; cat "$f"; echo; done > dist/notices.txt
+          cp package-lock.json dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: browser-dependencies
+          path: dist/
+          retention-days: 2
