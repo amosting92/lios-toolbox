@@ -1,0 +1,9 @@
+node_modules/
+.wrangler/
+public/pdf*.js
+public/pdf*.mjs
+public/*-license.txt
+*.pdf
+*.zip
+.env*
+.dev.vars*

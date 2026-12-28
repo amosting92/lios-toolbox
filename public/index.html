@@ -1,0 +1,10 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Lio's Toolbox</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f4;color:#172f32;font:16px/1.5 system-ui}header,main{max-width:840px;margin:auto;padding:24px}header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}header{border-bottom:1px solid #d2deda;font-size:21px}small{color:#30655d;font-size:13px}h1{font-size:clamp(30px,6vw,48px);letter-spacing:-.05em;margin:16px 0}button,label{cursor:pointer}button{padding:13px;border-radius:12px;border:1px solid #c8d8d4;background:white;color:inherit;font:600 15px system-ui}nav button{flex:1;padding:18px}button[aria-pressed=true]{background:#153e40;color:white}section{background:white;padding:24px;border-radius:20px;margin:18px 0}label{display:grid;place-items:center;padding:46px 10px;background:#edf7f3;border:2px dashed #87afa6;border-radius:14px;color:#146257;overflow-wrap:anywhere;text-align:center}input{max-width:100%;margin-top:14px}#run{background:#087665;color:white}button:disabled{opacity:.45;cursor:default}p{font-size:15px;color:#465f62}#msg{min-height:24px}
+</style><header><strong>Lio's Toolbox</strong><small>? On device</small></header>
+<main><h1>PDF workspace</h1><nav><button id=rotate aria-pressed=true>Rotate PDF</button><button id=text aria-pressed=false>Extract text</button></nav>
+<section><label id=zone><strong id=nameplate>Drop a PDF here or choose a file</strong><small>One PDF � Up to 20 MB � 500 pages</small><input id=file type=file accept="application/pdf"></label>
+<p id=msg role=status>Rotate every page 90� clockwise.</p><footer><button id=clear>Clear file</button><button id=run disabled>Rotate & download</button></footer></section>
+<p>These tools process PDFs in this tab. No upload or account required. Switching tools, refreshing or leaving clears your selection. Downloads stay on your device.</p>
+<small>Check your output before sharing. Rotation may remove forms, bookmarks and signatures.</small></main><script src=/pdf-lib.js></script><script type=module src=/app.js></script></html>
+
