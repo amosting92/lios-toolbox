@@ -39,6 +39,9 @@ export function indices(range,n){
 }
 function ink(hex){return rgb(...hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255))}
 async function annotate(pdf,o){
+ const direct=o.marks.filter(m=>m.type==='Edit existing text')
+ if(direct.length&&o.findText)fail('Apply on-page edits before using Find & Replace.')
+ if(direct.length)(await import('./replace.js')).replaceSelectedRuns(pdf,direct)
  if(o.findText)(await import('./replace.js')).replaceRuns(pdf,o.findText,o.replacement)
  const form=pdf.getForm()
  for(const [k,v] of o.fields){
@@ -49,6 +52,7 @@ async function annotate(pdf,o){
  }
  const embeddedFonts=new Map()
  for(const m of o.marks){
+ if(m.type==='Edit existing text')continue
  const p=pdf.getPage(m.page-1),crop=p.getCropBox(),angle=((p.getRotation().angle%360)+360)%360
  const map=(x,y)=>angle===90?{x:crop.x+y,y:crop.y+x}:angle===180?{x:crop.x+crop.width-x,y:crop.y+y}:angle===270?{x:crop.x+crop.width-y,y:crop.y+crop.height-x}:{x:crop.x+x,y:crop.y+crop.height-y}
  const at=map(m.x,m.y+m.h),top=map(m.x,m.y),color=ink(m.color),rotate=degrees(angle),rect={...at,width:m.w,height:m.h,rotate}

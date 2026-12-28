@@ -145,3 +145,15 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,su
 .inline-actions button{color:white;background:transparent;line-height:1.1;font-size:11px;padding:6px 7px;border-radius:0;white-space:nowrap}
 .inline-actions button:hover:not(:disabled){background:#07564b;color:white}
 .inline-move{cursor:grab;touch-action:none}.inline-move:active{cursor:grabbing}
+
+/* Direct existing-text editing is available only for eligible native text runs. */
+#marks .existing-run{pointer-events:auto;transform-origin:top left;z-index:1;line-height:1.1;white-space:nowrap}
+#marks .existing-run.selected{z-index:3}
+.existing-hit{display:block;width:100%;height:100%;border:1px dashed #0b988e99;background:#1fa19411;padding:0;min-width:0;border-radius:2px;font:inherit;color:#18243a;text-align:left;overflow:visible}
+.existing-hit:hover,.existing-hit:focus-visible{border:1px solid #008479!important;background:#0b998e22!important}
+.existing-run.changed .existing-hit,.existing-pending{background:#dff6f0!important;color:#183a36;outline:1px solid #078877}
+.existing-value{display:block;height:100%;background:#f1fffb!important;color:#18243a!important;color-scheme:light;font:inherit;min-width:0;padding:0 2px!important;outline:2px solid #078877!important;border:0!important;border-radius:2px;line-height:1.1}
+
+.editor-mode-buttons{display:flex;gap:4px;flex-wrap:wrap;align-self:flex-end}
+.editor-mode-buttons button{font-size:12px;min-height:32px;padding:6px 9px;border:1px solid var(--line);background:var(--surface);border-radius:7px;white-space:nowrap}
+.editor-mode-buttons button[aria-pressed=true]{border-color:var(--green);background:var(--pale);color:var(--green)}
