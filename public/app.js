@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id)
 const groups=['All tools','Convert','Organize','Edit & fill','Sign & protect']
 const defs=[
 ['any','Convert to PDF','Mix documents, images and plain text.',1],
-['word','Word to PDF','Reflow DOCX paragraphs into pages.',1],
+['word','Word to PDF','Convert DOCX text, tables and embedded images.',1],
 ['excel','Excel to PDF','Print XLSX worksheets as tables.',1],
 ['slides','PowerPoint to PDF','Rebuild PPTX slides from text and pictures.',1],
 ['images','Images to PDF','Combine JPG, PNG and WebP images.',1],
@@ -12,9 +12,10 @@ const defs=[
 ['pptx','PDF to PowerPoint','Create one image slide per page.',1],
 ['jpg','PDF to JPG','Render pages as JPEG images.',1],
 ['png','PDF to PNG','Export lossless page images.',1],
-['html','HTML to PDF','Create a PDF from readable HTML text.',1],
+['html','HTML to PDF','Convert headings, lists and simple tables.',1],
 ['txt','TXT to PDF','Paginate a plain text file.',1],
 ['text','Extract text','Save selectable text to a TXT file.',1],
+['ocr','OCR scanned PDF','Create a searchable PDF or extract English text privately.',1],
 ['merge','Merge PDF','Combine files in your chosen order.',2],
 ['split','Split PDF','Create a PDF per page or page group.',2],
 ['compress','Compress PDF','Reduce the size of scans and images.',2],
@@ -23,6 +24,7 @@ const defs=[
 ['extract','Extract pages','Save only the pages you specify.',2],
 ['organize','Organize PDF','Reorder, repeat or omit pages.',2],
 ['edit','Edit PDF','Replace simple text or add images and marks.',3],
+['redact','Redact PDF','Permanently remove selected content by rebuilding pages as images.',3],
 ['fill','Fill & Sign','Fill fields or place a signature image.',3],
 ['form','Prepare form','Place interactive fields on a page.',3],
 ['water','Watermark PDF','Stamp pages with a label or image.',3],
@@ -39,21 +41,40 @@ const $all=s=>[...document.querySelectorAll(s)]
 function make(tag,text,parent,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;if(parent)parent.append(e);return e}
 function button(label,parent,fn){const b=make('button',label,parent);b.onclick=fn;return b}
 let group=0,id='',mode='',files=[],marks=[],page=1,pages=0,version=0,renderId=0,urls=[],busy=false,pending=null,fields=[],draft=null,drag=null
-const multi=['merge','images'], visual=['edit','fill','form'],security=['protect','unlock','cert']
+const multi=['merge','images'], visual=['edit','fill','form','redact'],security=['protect','unlock','cert']
 const toast=t=>{$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,3200)}
 function cards(){
  const c=$('cards');c.replaceChildren()
  const icons=['','M5 8h14l-4-4m4 12H5l4 4','M12 3 2 8l10 5 10-5zM2 12l10 5 10-5M2 16l10 5 10-5','M4 16 16 4l4 4L8 20H4zM13 7l4 4','M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8 11l3 3 5-6']
- const colors=['',['#e2edff','#225eb3'],['#d6f5ea','#096e5c'],['#f0e7ff','#7943b7'],['#ffebda','#ad501e']]
+ const specific={
+  any:'M5 8h14l-4-4m4 12H5l4 4',word:'M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h6',
+  excel:'M3 4h18v16H3zM3 10h18M10 4v16M16 4v16',slides:'M3 4h18v12H3zM12 16v4M8 20h8M7 12l4-3 3 2 3-4',
+  images:'M3 5h18v14H3zM6 15l4-4 3 3 3-4 3 5M8 8h.1',docx:'M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h6',
+  xlsx:'M3 4h18v16H3zM3 10h18M10 4v16M16 4v16',pptx:'M3 4h18v12H3zM12 16v4M8 20h8M7 12l4-3 3 2 3-4',
+  jpg:'M3 5h18v14H3zM6 15l4-4 3 3 3-4 3 5',png:'M3 5h18v14H3zM6 15l4-4 3 3 3-4 3 5',
+  html:'M8 6l-5 6 5 6M16 6l5 6-5 6M14 4l-4 16',txt:'M5 3h14v18H5zM8 8h8M8 12h8M8 16h5',text:'M5 3h14v18H5zM8 8h8M8 12h8M8 16h5',
+  ocr:'M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5M6 12h12M9 8h6M9 16h6',
+  merge:'M4 4h7v11H4zM13 9h7v11h-7M8 18h3m-1-2 2 2-2 2',split:'M5 3h14v18H5zM5 12h14M9 8l3-3 3 3M9 16l3 3 3-3',
+  compress:'M5 5l5 5m0-5v5H5M19 19l-5-5m0 5v-5h5M5 19l5-5m-5 0h5v5M19 5l-5 5m5 0h-5V5',
+  rotate:'M20 11a8 8 0 1 1-3-6M20 3v6h-6',delete:'M4 6h16M9 6V3h6v3m3 0-1 15H7L6 6M10 10v7M14 10v7',
+  extract:'M4 4h11v16H4zM10 12h10m-4-4 4 4-4 4',organize:'M3 4h8v7H3zM13 4h8v7h-8zM3 13h8v7H3zM13 13h8v7h-8z',
+  redact:'M3 5h18v14H3zM6 10h12v4H6z',fill:'M3 20h18M5 16l9-11 4 3-9 11-4 1z',form:'M5 3h14v18H5zM8 7h8M8 11h3v3H8zM13 12h3M8 17h8',
+  water:'M12 3c-4 6-7 9-7 12a7 7 0 0 0 14 0c0-3-3-6-7-12z',numbers:'M5 9h14M4 15h14M10 4 7 20m10-16-3 16',
+  meta:'M4 4h16v16H4zM8 8h8M8 12h8M8 16h5',repair:'M4 20l8-8m1-8a5 5 0 0 0-5 6l3 3a5 5 0 0 0 6-5l-3 3-3-3z',
+  protect:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',unlock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 7-2M12 14v3',
+  cert:'M6 3h12v15H6zM9 7h6M9 10h6M10 18l-2 4 4-2 4 2-2-4'
+ }
+
+
  defs.filter(d=>(!group||d[3]===group)&&d.join(' ').toLowerCase().includes($('find').value.trim().toLowerCase())).forEach(([key,name,desc,g])=>{
  const b=button('',c,()=>go(key));b.className='card'
- const badge=make('span','',b,'icon');badge.style.cssText='--chip:'+colors[g][0]+';--tone:'+colors[g][1]
- badge.innerHTML='<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[g]+'"/></svg>'
+ const badge=make('span','',b,'icon');badge.dataset.group=g
+ badge.innerHTML='<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+(specific[key]||icons[g])+'"/></svg>'
  make('b',name,b);make('p',desc,b)
  })
- if(!c.children.length)make('p','No match. Try “pages” or “Word”.',c)
+ $('tool-count').textContent=c.children.length+' tools';if(!c.children.length)make('p','No match. Try “pages” or “Word”.',c)
 }
-groups.forEach((name,i)=>{const b=button(name,$('filters'),()=>{group=i;$all('#filters button').forEach((e,j)=>e.classList.toggle('active',i===j));cards()});b.classList.toggle('active',i===0)})
+groups.forEach((name,i)=>{const b=button(name,$('filters'),()=>{group=i;$all('#filters button').forEach((e,j)=>{e.classList.toggle('active',i===j);e.setAttribute('aria-pressed',String(i===j))});cards()});b.classList.toggle('active',i===0);b.setAttribute('aria-pressed',String(i===0))})
 $('find').oninput=cards;cards()
 function dirty(){return !!(files.length||urls.length||marks.length||busy||$all('#options input[type=file]').some(e=>e.files.length))}
 function guard(action,label='Discard & leave',title='Leave this workspace?',removeName=''){
@@ -67,11 +88,13 @@ function guard(action,label='Discard & leave',title='Leave this workspace?',remo
  $('filedetail').textContent=[files.length+' file'+(files.length===1?'':'s'),marks.length+(marks.length===1?' mark':' marks'),urls.length+(urls.length===1?' result':' results')].join('  ·  ')
  $('discard').textContent=label;$('leave').showModal();$('stay').focus()
 }
-$('stay').onclick=()=>$('leave').close()
+$('stay').onclick=()=>{pending=null;$('leave').close()}
 $('discard').onclick=()=>{const action=pending;pending=null;$('leave').close();action?.()}
 $('leave').oncancel=()=>{pending=null}
 window.onbeforeunload=e=>{if(dirty()){e.preventDefault();e.returnValue=true}}
+let jobCancel=null;
 function cleanup(){
+ if(jobCancel){jobCancel();jobCancel=null;}
  $("options").inert=false;marks.forEach(m=>{if(m.img)URL.revokeObjectURL(m.img)});version++;renderId++;draft=null;drag=null;urls.forEach(u=>URL.revokeObjectURL(u));urls=[];files=[];marks=[];fields=[];busy=false;page=1;pages=0
  for(const k of ['list','results','options','marks'])$(k).replaceChildren()
  $('tiles')?.remove();$('picker').value='';$('preview').hidden=true;$('page').width=0;$('run').disabled=true;$('msg').textContent=''
@@ -99,12 +122,14 @@ function openTool(key,kind=''){
  if(!key)return
  const [_,name,desc]=defsById[id]
  $('heading').textContent=mode?mode+' · '+name:name
- $('hint').textContent=desc+' '+(types[id]?(id==='images'?'Use the arrows or drag to change file order.':id==='html'?'Text only. Styles, scripts and embedded media are omitted.':id==='txt'?'Use a UTF-8 text file.':'Basic conversion only. Modern Office formats only. Word imports text, Excel uses saved values, and slides include basic text and pictures. Check the layout.'):id==='compress'?'Image compression flattens pages and removes searchable text and active fields.':id==='repair'?'Recovery is best effort. Keep the original.':id==='edit'?'Overlays do not remove underlying text. Do not use them for redaction.':id==='cert'?'Check the output in a signature validator. No timestamp service is used.':'Changing a PDF can invalidate existing digital signatures.')
+ $('hint').textContent=desc+' '+(types[id]?(id==='images'?'Use the arrows or drag to change file order.':id==='html'?'Headings, paragraphs, lists and simple tables are supported. No scripts, CSS or external media.':id==='txt'?'Use a UTF-8 text file.':'Modern Office formats. Word supports headings, tables and embedded pictures; Excel uses saved values; slides include basic text and pictures. Review the layout.'):id==='compress'?'Image compression flattens pages and removes searchable text and active fields.':id==='repair'?'Recovery is best effort. Keep the original.':id==='edit'?'Overlays do not remove underlying text. Use Redact PDF for permanent removal.':id==='redact'?'This creates a new raster PDF with selected regions blacked out. All searchable text, links, forms and signatures are removed. Keep the original.':id==='ocr'?'English OCR runs locally. Accuracy depends on scan quality; verify the TXT result.':id==='cert'?'Check the output in a signature validator. No timestamp service is used.':'Changing a PDF can invalidate existing digital signatures.')
  $('picker').accept=types[id]||'.pdf';$('picker').multiple=!visual.includes(id)
  $('run').textContent=id==='cert'?'Sign selected PDFs':multi.includes(id)?'Combine & download':'Process & download'
  if(mode){const choices=defs.filter(d=>mode==='Desk'?!types[d[0]]:!visual.includes(d[0])&&!multi.includes(d[0]));const select=field('tool','Choose operation',choices.map(d=>d[1]));select.value=name;select.onchange=()=>{const next=choices.find(d=>d[1]===select.value)[0];select.value=name;go(next,mode)}}
- if(['rotate','delete','extract','organize','split','jpg','png','water','numbers'].includes(id))field('range',id==='split'?'Groups, e.g. 1-3; 4-5 (blank splits every page)':'Pages in order, e.g. 3, 1-2 (blank = all)').maxLength=2000
+ if(['rotate','delete','extract','organize','split','jpg','png','water','numbers','ocr'].includes(id))field('range',id==='split'?'Groups, e.g. 1-3; 4-5 (blank splits every page)':'Pages in order, e.g. 3, 1-2 (blank = all)').maxLength=2000
  if(id==='rotate')field('degrees','Clockwise rotation',['90','180','270'])
+ if(id==='ocr'){field('ocrOutput','Output format',['Text file','Searchable PDF']);make('p','Searchable PDF rebuilds pages as images with an invisible recognized text layer. Forms, links, and signatures are not preserved.',$('options'),'muted')}
+ if(id==='pptx')field('pptxMode','Slide output',['Page images (fidelity)','Editable text (approximate)'])
  if(id==='compress')field('quality','Compression',['Balanced','Smallest','High quality','Lossless rewrite'])
  if(['jpg','png'].includes(id))field('dpi','Resolution',['144','96','216'])
  if(id==='images')field('size','Page size',['Fit image','A4','Letter'])
@@ -112,7 +137,9 @@ function openTool(key,kind=''){
  if(id==='numbers')field('prefix','Prefix','Page ')
  if(id==='water'){field('stamp','Watermark','DRAFT');field('photo','Optional image','','file').accept='image/png,image/jpeg';field('opacity','Opacity (%)','25','number')}
  if(['water','numbers'].includes(id))field('position','Position',id==='water'?['Center','Top','Bottom']:['Bottom','Top','Center'])
- if(visual.includes(id)){
+ if(id==='redact'){
+ field('mark','Redaction tool',['Redact']);field('width','Width (pt)','125','number');field('height','Height (pt)','32','number');make('p','Click a region to place a black redaction box. Adjust width and height before placing. The entire PDF is flattened.',$('options'),'warning-note')
+ }else if(visual.includes(id)){
  const items=id==='form'?['Text field','Checkbox','Dropdown']:id==='fill'?['Text','Date','Signature image']:['Text','Highlight','Box','Circle','Line','Whiteout','Image']
  if(id==='edit'){
  const details=make('details','',$('options'));make('summary','Find & replace existing text',details)
@@ -152,6 +179,7 @@ async function add(arr){
  if(!arr.length||busy)return
  const allow=$('picker').accept.split(',')
  if(arr.some(f=>!allow.some(ext=>f.name.toLowerCase().endsWith(ext))||!f.size))return toast('Choose a supported file: '+allow.join(', '))
+ if(files.length+arr.length>100||[...files,...arr].reduce((sum,f)=>sum+f.size,0)>250*1024*1024||arr.some(f=>f.size>100*1024*1024))return toast('Limit: 100 files, 100 MB each, 250 MB total. Split larger jobs.');
  if(visual.includes(id)&&(files.length||arr.length>1))return toast('Clear this workspace before opening another PDF.')
  files.push(...arr);list()
  if(files.length===1&&['organize','delete','extract','rotate'].includes(id))pageTiles(files[0])
@@ -166,6 +194,7 @@ async function add(arr){
  let input
  if(f instanceof PDFLib.PDFTextField)input=field('form'+fields.length,f.getName(),f.getText()||'','text',$('fields'))
  if(f instanceof PDFLib.PDFCheckBox){input=field('form'+fields.length,f.getName(),['Unchecked','Checked'],'text',$('fields'));input.selectedIndex=+f.isChecked()}
+ if(f instanceof PDFLib.PDFDropdown||f instanceof PDFLib.PDFRadioGroup){input=field('form'+fields.length,f.getName(),f.getOptions(),'text',$('fields'));const selected=f.getSelected();input.value=(Array.isArray(selected)?selected[0]:selected)||f.getOptions()[0]}
  if(input)fields.push({name:f.getName(),input})
  }
  await preview()
@@ -174,21 +203,20 @@ async function add(arr){
 }
 $('picker').onchange=e=>{add([...e.target.files]);e.target.value=''}
 $('drop').ondragover=e=>e.preventDefault();$('drop').ondrop=e=>{e.preventDefault();add([...e.dataTransfer.files])}
-let pointWidth=0
+let pointWidth=0,pointHeight=0
 async function preview(){
  const n=++renderId;const p=page
  $('preview').hidden=true
  const pdf=await readPDF(await files[0].arrayBuffer())
  try{
- const {canvas,width,rotation}=await render(pdf,p,1.5)
+ const {canvas,width,height}=await render(pdf,p,1.5)
  if(n!==renderId)return
- if(rotation){$('msg').textContent='Use Rotate PDF to set this page to 0° before placing marks.';return}
- pointWidth=width;const c=$('page');c.width=canvas.width;c.height=canvas.height;c.getContext('2d').drawImage(canvas,0,0)
+ pointWidth=width;pointHeight=height;const c=$('page');c.width=canvas.width;c.height=canvas.height;c.getContext('2d').drawImage(canvas,0,0)
  $('preview').hidden=false;$('counter').textContent=p+' of '+pages;$('prev').disabled=p===1;$('next').disabled=p===pages
  paint()
  }finally{await pdf.destroy()}
 }
-for(const [k,delta] of [['prev',-1],['next',1]])$(k).onclick=()=>{page+=delta;preview().catch(()=>toast('Page needs zero rotation to place marks.'))}
+for(const [k,delta] of [['prev',-1],['next',1]])$(k).onclick=()=>{page+=delta;preview().catch(()=>toast('Unable to preview this page.'))}
 $('undo').onclick=()=>{const i=marks.findLastIndex(x=>x.page===page);if(i>=0){if(marks[i].img)URL.revokeObjectURL(marks[i].img);marks.splice(i,1)}paint()}
 function paint(){
  const box=$('marks');box.replaceChildren();const scale=box.clientWidth/pointWidth
@@ -198,7 +226,8 @@ function paint(){
  if(m.img)el.src=m.img
  if(!['Text','Date'].includes(m.type)){
  el.style.width=m.w*scale+'px';el.style.height=m.h*scale+'px'
- if(m.type==='Whiteout')el.style.background='white'
+ if(m.type==='Redact')el.style.background='black'
+ else if(m.type==='Whiteout')el.style.background='white'
  else if(m.type==='Highlight')el.style.background='#ffda0066'
  else if(m.type==='Line')el.style.borderTop='2px solid '+m.color
  else if(!m.img){el.style.border='1px solid '+m.color;if(m.type==='Circle')el.style.borderRadius='50%'}
@@ -213,6 +242,8 @@ $('sheet').onclick=async e=>{
  if(type==='Text'||id==='form'){m.value=get('label').trim();if(!m.value)return toast('Enter text or a field name first.')}
  if(type==='Date')m.value=new Date().toLocaleDateString('en-PH')
  if(type==='Checkbox')m.w=m.h
+ if(!Number.isFinite(m.x)||!Number.isFinite(m.y)||!Number.isFinite(m.w)||!Number.isFinite(m.h)||!Number.isFinite(m.size))return toast('Enter valid mark dimensions.');
+ m.x=Math.max(0,Math.min(pointWidth-1,m.x));m.y=Math.max(0,Math.min(pointHeight-1,m.y));m.w=Math.min(m.w,pointWidth-m.x);m.h=Math.min(m.h,pointHeight-m.y)
  if(type.toLowerCase().includes('image')){
  const f=$('opt-photo').files[0];if(!f)return toast('Choose an image first.')
  m.img=URL.createObjectURL(f);m.file=f
@@ -227,7 +258,7 @@ function result(blob,name){
 $('run').onclick=async()=>{
  if(!files.length||busy)return
  const v=version,tool=id,queue=[...files],opts=Object.fromEntries($all('#options input,#options select').map(e=>[e.id.slice(4),e.type==='file'?e.files[0]:e.value]))
- opts.marks=marks.slice();opts.fields=fields.map(f=>[f.name,f.input.value]);opts.check=()=>{if(version!==v)throw Error('Cancelled')}
+ opts.marks=marks.slice();opts.fields=fields.map(f=>[f.name,f.input.value]);opts.check=()=>{if(version!==v)throw Error('Cancelled')};opts.progress=t=>{if(version===v)$('msg').textContent=t};opts.registerCancel=fn=>{if(version===v)jobCancel=fn;else fn()}
  busy=true;list();$('options').inert=true
  try{
  const output=[],errors=[]
@@ -251,7 +282,7 @@ $('run').onclick=async()=>{
  }
  else if(output.length){const zip=await saveZip(output);opts.check();result(zip,'toolbox-'+tool+'.zip')}
  $('msg').textContent=(output.length?output.length+(output.length===1?' file ready. ':' files ready. '):'')+errors.join(' ')
- }finally{if(v===version){busy=false;$('options').inert=false;list()}}
+ }finally{if(v===version){jobCancel=null;busy=false;$('options').inert=false;list()}}
 }
 openTool('','')
 
@@ -268,7 +299,9 @@ async function pageTiles(file){
  const n=doc.numPages
  make('p',k==='organize'?'Drag pages or use the arrows to reorder.':k==='delete'?'Select pages to remove.':'Select pages or enter a range.',panel,'muted')
  if(n>80){make('p',n+' pages. Use the range box for large documents.',panel);return}
- const grid=make('div','',panel,'tiles')
+ const controls=make('div','',panel,'tiles-controls');const grid=make('div','',panel,'tiles')
+ if(k!=='organize'){button('Select all',controls,()=>{for(const tile of grid.children)tile.classList.add('selected');sync()});button('Clear selection',controls,()=>{for(const tile of grid.children)tile.classList.remove('selected');sync()})}
+ else make('span','You can also type repeated or omitted page numbers in the range box.',controls,'muted')
  let dragging=null;grid.inert=true
  function sync(){
  const tiles=[...grid.children]
@@ -288,8 +321,8 @@ async function pageTiles(file){
  }
  const p=await doc.getPage(i),view=p.getViewport({scale:1})
  const {canvas}=await render(doc,i,160/Math.max(view.width,view.height));img.append(canvas)
- 
+
  }
- grid.inert=false;range.oninput=()=>{for(const tile of grid.children)tile.classList.remove('selected')}
+ grid.inert=false;if(k==='organize')sync();range.oninput=()=>{for(const tile of grid.children)tile.classList.remove('selected')}
  }catch{if(v===version&&panel.isConnected)panel.textContent='Preview unavailable. Check your PDF.'}finally{await doc?.destroy()}
 }

@@ -1,4 +1,5 @@
 import {render,imageBlob,output,fail} from './engine.js'
+import {safeOfficeZip,boundedEntry} from './archive-guard.js'
 const all=(el,k)=>Array.from(el?.getElementsByTagNameNS('*',k)||[])
 const first=(el,k)=>all(el,k)[0]
 const attr=(el,k)=>el?.getAttribute(k)
@@ -52,8 +53,20 @@ export async function fromPDF(tool,reader,base,o){
  const v=(await reader.getPage(1)).getViewport({scale:1}),ratio=v.width/v.height
  ppt.defineLayout({name:'Page',width:10*ratio,height:10});ppt.layout='Page'
  for(let i=1;i<=reader.numPages;i++){
- o.check();const {canvas,width,height}=await render(reader,i,1.6),w=Math.min(10*ratio,10*width/height),h=w*height/width
- ppt.addSlide().addImage({data:canvas.toDataURL('image/jpeg',.9),x:(10*ratio-w)/2,y:(10-h)/2,w,h});canvas.width=0
+ o.check();
+ if(o.pptxMode==='Editable text (approximate)'){
+  const page=await reader.getPage(i),view=page.getViewport({scale:1}),slide=ppt.addSlide(),s=Math.min(10*ratio/view.width,10/view.height),ox=(10*ratio-view.width*s)/2,oy=(10-view.height*s)/2
+  const items=(await page.getTextContent()).items
+  for(const t of items.filter(x=>x.str?.trim())){
+   const pt=view.convertToViewportPoint(t.transform[4],t.transform[5]),h=Math.max(.15,t.height*s*1.25),w=Math.max(.2,Math.min(view.width*s-pt[0]*s,(t.width||t.str.length*t.height*.55)*s+.15))
+   slide.addText(t.str,{x:Math.max(0,ox+pt[0]*s),y:Math.max(0,oy+pt[1]*s-h),w,h,fontSize:Math.max(5,Math.min(72,t.height*s*72)),margin:0,breakLine:false,color:'263242'})
+  }
+  if(!items.some(t=>t.str?.trim()))slide.addText('No selectable text. Use page image mode or OCR.',{x:.4,y:.4,w:10*ratio-.8,h:.5,fontSize:14})
+  page.cleanup()
+ }else{
+  const {canvas,width,height}=await render(reader,i,1.6),w=Math.min(10*ratio,10*width/height),h=w*height/width
+  ppt.addSlide().addImage({data:canvas.toDataURL('image/jpeg',.9),x:(10*ratio-w)/2,y:(10-h)/2,w,h});canvas.width=0
+ }
  }
  return output(base+'.pptx',await ppt.write({outputType:'blob'}))
  }
@@ -78,26 +91,66 @@ export async function fromPDF(tool,reader,base,o){
  return output(base+'.docx',await d.Packer.toBlob(new d.Document({sections})))
 }
 async function textPages(pdf,rows,o){
- const font=await pdf.embedFont(PDFLib.StandardFonts.Helvetica)
+ const fonts={plain:await pdf.embedFont(PDFLib.StandardFonts.Helvetica),bold:await pdf.embedFont(PDFLib.StandardFonts.HelveticaBold),italic:await pdf.embedFont(PDFLib.StandardFonts.HelveticaOblique)}
  let p,y
  function start(){p=pdf.addPage([595,842]);y=794}
+ function ensure(h){if(y-h<40)start()}
+ function wrap(text,font,size,max){
+  const words=String(text).replace(/\t/g,'     ').split(/\s+/),out=[];let line=''
+  const width=t=>{try{return font.widthOfTextAtSize(t,size)}catch{return t.length*size*.58}}
+  for(const word of words){if(width(word)>max){if(line){out.push(line);line=''}let chunk='';for(const ch of word){if(width(chunk+ch)>max){out.push(chunk);chunk=''}chunk+=ch}line=chunk;continue}
+   const next=line?line+' '+word:word;if(width(next)>max){out.push(line);line=word}else line=next}
+  return [...out,line]
+ }
+ async function draw(text,font,size,x,y,max){
+  if(!text)return
+  try{p.drawText(text,{x,y,size,font})}
+  catch{const c=document.createElement('canvas');c.width=Math.ceil(max*2);c.height=Math.ceil(size*2.9);const ctx=c.getContext('2d');ctx.font=size*2+'px sans-serif';ctx.fillText(text,0,c.height*.75,c.width);p.drawImage(await pdf.embedPng(await (await imageBlob(c,'png')).arrayBuffer()),{x,y:y-size*.35,width:max,height:size*1.45});c.width=0}
+ }
  start()
- for(const line of rows){
- o.check()
- const text=line.replace(/\t/g,'     ')
- const chunks=text.match(/.{1,88}(?:\s|$)|.{1,88}/gu)||['']
- for(const chunk of chunks){
- if(y<40)start()
- if(chunk){
- try{p.drawText(chunk,{x:36,y,size:Math.min(11,518/font.widthOfTextAtSize(chunk,1)),font})}
- catch{
- const c=document.createElement('canvas');c.width=1200;c.height=36;const ctx=c.getContext('2d');ctx.font='24px sans-serif';ctx.fillText(chunk,0,26,1160)
- p.drawImage(await pdf.embedPng(await (await imageBlob(c,'png')).arrayBuffer()),{x:36,y:y-4,width:525,height:16})
+ for(const row of rows){
+  o.check();const r=typeof row==='string'?{text:row}:row
+  if(r.break&&y<790)start()
+  if(r.image){const im=await (r.imageType==='png'?pdf.embedPng(r.image):pdf.embedJpg(r.image));const fit=im.scaleToFit(Math.min(523,r.width||523),Math.min(360,r.height||360));ensure(fit.height+12);p.drawImage(im,{x:36,y:y-fit.height,...fit});y-=fit.height+12;continue}
+  if(r.cells){
+   const cells=r.cells.slice(0,12),w=523/Math.max(1,cells.length),size=9,font=fonts.plain,wrapped=cells.map(c=>wrap(c,font,size,w-10)),count=Math.max(1,...wrapped.map(c=>c.length))
+   for(let n=0;n<count;n++){ensure(16);for(let i=0;i<cells.length;i++){const x=36+i*w;p.drawRectangle({x,y:y-4,width:w,height:16,borderWidth:.5,borderColor:PDFLib.rgb(.75,.79,.81)});await draw(wrapped[i][n]||'',font,size,x+4,y,w-8)}y-=16}
+   continue
+  }
+  const size=r.heading?Math.max(15,24-(r.heading-1)*2):11,font=r.heading||r.bold?fonts.bold:r.italic?fonts.italic:fonts.plain,step=size*1.4
+  if(r.heading)y-=8
+  for(const line of wrap(r.text||'',font,size,523)){
+   ensure(step);let x=36
+   try{const width=font.widthOfTextAtSize(line,size);if(r.align==='center')x+=(523-width)/2;if(r.align==='right')x+=523-width}catch{}
+   await draw(line,font,size,x,y,523);y-=step
+  }
+  y-=r.heading?4:3
  }
+}
+function paragraphInfo(p){
+ const type=attr(first(p,'pStyle'),'w:val')||attr(first(p,'pStyle'),'val')||'',level=/heading\s*([1-6])/i.exec(type)
+ const text=all(p,'t').map(t=>t.textContent).join('')
+ const align=attr(first(p,'jc'),'w:val')||attr(first(p,'jc'),'val')
+ return {text,heading:level?+level[1]:/^Title$/i.test(type)?1:0,bold:!!first(p,'b'),italic:!!first(p,'i'),align,break:all(p,'br').some(b=>(attr(b,'w:type')||attr(b,'type'))==='page')||!!first(p,'pageBreakBefore')}
+}
+async function wordRows(z,doc,rel,o){
+ const rows=[],body=first(doc,'body');if(!body)fail('No readable Word document body.')
+ for(const node of body.children){
+  o.check()
+  if(node.localName==='p'){
+   const info=paragraphInfo(node);if(info.text||info.break)rows.push(info)
+   for(const blip of all(node,'blip')){
+    const id=attr(blip,'r:embed'),target=attr(all(rel,'Relationship').find(x=>attr(x,'Id')===id),'Target')
+    if(!target||!/^media\/[^/]+\.(png|jpe?g)$/i.test(target))continue
+    const entry=z.file('word/'+target);if(!entry)continue
+    const extent=first(node,'extent');rows.push({image:await boundedEntry(entry),imageType:/png$/i.test(target)?'png':'jpg',width:+attr(extent,'cx')/12700||undefined,height:+attr(extent,'cy')/12700||undefined})
+   }
+  }else if(node.localName==='tbl')for(const tr of Array.from(node.children).filter(x=>x.localName==='tr')){
+   const cells=Array.from(tr.children).filter(x=>x.localName==='tc').map(tc=>all(tc,'p').map(p=>paragraphInfo(p).text).join(' '))
+   if(cells.length)rows.push({cells})
+  }
  }
- y-=16
- }
- }
+ return rows
 }
 async function sheetPDF(pdf,doc,shared,o){
  const rows=all(doc,'row').map(r=>{
@@ -110,6 +163,7 @@ async function sheetPDF(pdf,doc,shared,o){
  return cells
  })
  const cols=rows.reduce((n,r)=>Math.max(n,r.length),1)
+ if(cols>120||rows.length>15000||cols*rows.length>400000)fail('Worksheet is too large for the browser converter. Split it into smaller sheets.')
  for(let start=0;start<cols;start+=6){
  let p,y
  for(const row of rows){
@@ -138,7 +192,7 @@ async function slidePDF(pdf,z,doc,path,read,W,H){
  if(node.localName==='pic'){
  const id=attr(first(node,'blip'),'r:embed'),target=attr(all(rel,'Relationship').find(r=>attr(r,'Id')===id),'Target')||''
  const img=z.file('ppt/'+target.replace(/^\.\.\//,''))
- if(img&&/\.(png|jpe?g)$/i.test(target)){const bytes=await img.async('uint8array'),im=await (/png$/i.test(target)?pdf.embedPng(bytes):pdf.embedJpg(bytes));p.drawImage(im,{x,y:H-top-h,width:w,height:h})}
+ if(img&&/\.(png|jpe?g)$/i.test(target)){const bytes=await boundedEntry(img),im=await (/png$/i.test(target)?pdf.embedPng(bytes):pdf.embedJpg(bytes));p.drawImage(im,{x,y:H-top-h,width:w,height:h})}
  }else if(node.localName==='sp'){
  const rows=all(node,'p').map(s=>all(s,'t').map(t=>t.textContent).join('')).filter(Boolean)
  if(!rows.length)continue
@@ -156,17 +210,23 @@ export async function toPDF(tool,file,o){
  if(tool==='html'){
  const frag=document.createElement('template');frag.innerHTML=t
  frag.content.querySelectorAll('script,style,head,title,iframe,object,svg,template').forEach(n=>n.remove())
- frag.content.querySelectorAll('p,div,h1,h2,h3,h4,li,br,tr,section').forEach(n=>n.after('\n'))
- t=frag.content.textContent.trim()
+ const rows=[]
+ const walk=node=>{if(node.nodeType===3){const text=node.textContent.trim();if(text)rows.push({text});return}if(node.nodeType!==1&&node.nodeType!==11)return
+  const tag=node.localName||'';if(/^h[1-6]$/.test(tag))rows.push({text:node.textContent.trim(),heading:+tag[1]})
+  else if(tag==='p'||tag==='li'||tag==='pre'||tag==='blockquote')rows.push({text:(tag==='li'?'• ':'')+node.textContent.trim()})
+  else if(tag==='tr')rows.push({cells:Array.from(node.children).filter(x=>['th','td'].includes(x.localName)).map(x=>x.textContent.trim())})
+  else for(const child of node.childNodes)walk(child)
+ }
+ walk(frag.content);await textPages(pdf,rows,o);return pdf.save()
  }
  await textPages(pdf,t.split(/\r?\n/),o)
  }else{
- const z=await JSZip.loadAsync(file)
- const read=async name=>z.file(name)?new DOMParser().parseFromString(await z.file(name).async('string'),'application/xml'):null
+ const z=await safeOfficeZip(file)
+ const read=async name=>{const entry=z.file(name);if(!entry)return null;const text=new TextDecoder().decode(await boundedEntry(entry,10000000));const doc=new DOMParser().parseFromString(text,'application/xml');if(doc.querySelector('parsererror'))fail('Office XML is malformed.');return doc}
  if(tool==='word'){
- const doc=await read('word/document.xml')
- const rows=all(doc,'p').map(p=>all(p,'t').map(t=>t.textContent).join(''))
- if(!rows.join('').trim())fail('No readable paragraphs found.')
+ const doc=await read('word/document.xml'),rel=await read('word/_rels/document.xml.rels')
+ const rows=await wordRows(z,doc,rel,o)
+ if(!rows.some(r=>r.text||r.cells||r.image))fail('No readable document content found.')
  await textPages(pdf,rows,o)
  }else if(tool==='excel'){
  const shared=all(await read('xl/sharedStrings.xml'),'si').map(n=>n.textContent)
