@@ -75,6 +75,13 @@ function cards(){
  $('tool-count').textContent=c.children.length+' tools';if(!c.children.length)make('p','No match. Try “pages” or “Word”.',c)
 }
 groups.forEach((name,i)=>{const b=button(name,$('filters'),()=>{group=i;$all('#filters button').forEach((e,j)=>{e.classList.toggle('active',i===j);e.setAttribute('aria-pressed',String(i===j))});cards()});b.classList.toggle('active',i===0);b.setAttribute('aria-pressed',String(i===0))})
+function setFind(open,focus=true){
+ const input=$('find'),toggle=$('find-toggle')
+ input.hidden=!open;toggle.setAttribute('aria-expanded',String(open));toggle.setAttribute('aria-label',open?'Close find':'Find a tool')
+ if(open){if(focus)input.focus()}
+ else{input.value='';cards();if(focus)toggle.focus()}
+}
+$('find-toggle').onclick=()=>setFind($('find').hidden)
 $('find').oninput=cards;cards()
 function dirty(){return !!(files.length||urls.length||marks.length||busy||$all('#options input[type=file]').some(e=>e.files.length))}
 function guard(action,label='Discard & leave',title='Leave this workspace?',removeName=''){
@@ -108,7 +115,11 @@ $('desk').onclick=()=>go('edit','Desk');$('batch').onclick=()=>go('any','Batch')
 $('clear').onclick=()=>guard(()=>openTool(id,mode),'Clear files','Clear this workspace?')
 $('theme').onclick=()=>document.documentElement.classList.toggle('dark')
 $('share').onclick=async()=>{try{await navigator.clipboard.writeText(location.origin);toast('Site link copied')}catch{toast(location.origin)}}
-window.onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!$('leave').open){e.preventDefault();guard(()=>{openTool('','');$('find').focus()})}}
+window.onkeydown=e=>{
+ if($('leave').open)return
+ if(e.key==='Escape'&&!$('catalog').hidden&&!$('find').hidden){e.preventDefault();setFind(false);return}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();guard(()=>{if(id){history.replaceState(null,'',location.pathname);openTool('','')}setFind(true)})}
+}
 function field(k,label,v='',kind='text',parent=$('options')){
  const l=make('label',label,parent);const e=make(Array.isArray(v)?'select':'input',undefined,l);e.id='opt-'+k
  if(Array.isArray(v))v.forEach(x=>make('option',x,e));else{e.type=kind;e.value=v;e.autocomplete='off'}
