@@ -7,7 +7,7 @@ const defs=[
 ['excel','Excel to PDF','Print XLSX worksheets as tables.',1],
 ['slides','PowerPoint to PDF','Rebuild PPTX slides from text and pictures.',1],
 ['images','Images to PDF','Combine JPG, PNG and WebP images.',1],
-['docx','PDF to Word','Export selectable text to editable DOCX.',1],
+['docx','PDF to Word','Convert digital or scanned pages into editable Word text.',1],
 ['xlsx','PDF to Excel','Group text into rows and columns.',1],
 ['pptx','PDF to PowerPoint','Create one image slide per page.',1],
 ['jpg','PDF to JPG','Render pages as JPEG images.',1],
@@ -157,7 +157,8 @@ function openTool(key,kind=''){
  if(id==='cert'){field('p12','Digital ID (.p12 or .pfx)','','file').accept='.p12,.pfx';field('photo','Optional signature image on first page','','file').accept='image/png,image/jpeg'}
  if(security.includes(id))field('password',id==='protect'?'New password (12+ characters)':id==='cert'?'Digital ID password':'Known PDF password','','password')
  if(id==='protect')field('confirm','Repeat password','','password')
- if(['docx','xlsx','text'].includes(id))make('p','Selectable text only. Verify extracted rows and columns. Scans need OCR.',$('options'),'muted')
+ if(id==='docx'){field('wordOCR','Text recognition',['Auto (recommended)','OCR every page','Selectable text only']);make('p','Auto extracts existing text, then uses local English OCR on scanned pages. Use OCR every page if a scan has only a small selectable text layer. Review recognition, tables and formatting before sharing.',$('options'),'muted')}
+ if(['xlsx','text'].includes(id))make('p','Selectable text only. Verify extracted rows and columns. Scans need OCR.',$('options'),'muted')
 }
 function list(){
  $('list').replaceChildren();$('list').inert=busy

@@ -70,10 +70,33 @@ export async function fromPDF(tool,reader,base,o){
  }
  return output(base+'.pptx',await ppt.write({outputType:'blob'}))
  }
- for(let i=1;i<=reader.numPages;i++){
- o.check();const p=await reader.getPage(i);sheets.push(lines((await p.getTextContent()).items));p.cleanup()
- }
- if(!sheets.some(s=>s.length))fail('No selectable text found. This PDF may require OCR.')
+ // Automatic OCR only on pages without selectable text; force mode can handle
+ // image-heavy pages that happen to contain a small digital text layer.
+ const mode=tool==='docx'?(o.wordOCR||'Auto (recommended)'):'Selectable text only'
+ let worker=null,ocrPages=0,readablePages=0
+ try{
+  for(let i=1;i<=reader.numPages;i++){
+   o.check();const p=await reader.getPage(i),text=(await p.getTextContent()).items
+   const rows=lines(text);p.cleanup()
+   const hasText=rows.some(r=>r.some(v=>v.trim()))
+   const force=mode==='OCR every page'
+   if(tool==='docx'&&mode!=='Selectable text only'&&(force||!hasText)){
+    if(++ocrPages>50)fail('OCR is limited to 50 scanned pages per Word conversion. Split the PDF and retry.')
+    if(!worker)worker=await (await import('./ocr.js')).createOCRWorker(o)
+    o.check();o.progress?.('OCR: page '+i+' of '+reader.numPages+'…')
+    const {canvas}=await render(reader,i,2.5)
+    let recognized
+    try{const {data}=await worker.recognize(canvas,{}, {text:true});o.check();recognized=String(data.text||'').trim()}
+    finally{canvas.width=0}
+    if(recognized){readablePages++;sheets.push(recognized.split(/\r?\n/).filter(v=>v.trim()).map(v=>[v.trim()]));continue}
+    if(hasText){readablePages++;sheets.push(rows);continue}
+    sheets.push([['[No readable text detected on page '+i+'.]']]);continue
+   }
+   if(hasText)readablePages++
+   sheets.push(tool==='docx'&&!hasText?[['[No selectable text on page '+i+'. Enable OCR to convert scanned content.]']]:rows)
+  }
+ }finally{try{await worker?.terminate()}catch{}}
+ if(!readablePages)fail(tool==='docx'&&mode!=='Selectable text only'?'No readable text detected. Try a sharper scan.':'No selectable text found. Enable OCR for scanned PDFs.')
  if(tool==='xlsx')return output(base+'.xlsx',await workbook(sheets))
  if(tool==='text')return output(base+'.txt',sheets.map(rows=>rows.map(r=>r.join('\t')).join('\n')).join('\n\n'),'text/plain')
  const d=await load('word','docx')
