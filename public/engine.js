@@ -22,17 +22,18 @@ async function image(pdf,f){
  const data=await f.arrayBuffer()
  if(f.type==='image/png')return pdf.embedPng(data)
  if(f.type==='image/jpeg')return pdf.embedJpg(data)
- const bitmap=await createImageBitmap(f),c=document.createElement('canvas');c.width=bitmap.width;c.height=bitmap.height;c.getContext('2d').drawImage(bitmap,0,0);bitmap.close()
+ const bitmap=await createImageBitmap(f),c=document.createElement('canvas');if(bitmap.width*bitmap.height>25000000){bitmap.close();fail('Image exceeds the 25 megapixel limit.')}c.width=bitmap.width;c.height=bitmap.height;c.getContext('2d').drawImage(bitmap,0,0);bitmap.close()
  return pdf.embedPng(await (await imageBlob(c,'png')).arrayBuffer())
 }
-function indices(range,n){
+export function indices(range,n){
+ if(n>2000)fail('This PDF exceeds the 2,000-page safety limit.');
  if(!range?.trim())return Array.from({length:n},(_,i)=>i)
  const out=[]
  for(const part of range.split(',')){
  const m=/^\s*(\d+)\s*(?:-\s*(\d+))?\s*$/.exec(part)
  if(!m||+m[1]<1||+m[1]>n||m[2]&&(+m[2]<1||+m[2]>n))fail('Check your page numbers. This PDF has '+n+' pages.')
  const a=+m[1],b=+(m[2]||a)
- for(let i=a;;i+=a<=b?1:-1){if(out.length>20000)fail('Page selection is too large.');out.push(i-1);if(i===b)break}
+ for(let i=a;;i+=a<=b?1:-1){if(out.length>=2000)fail('Page selection is too large.');out.push(i-1);if(i===b)break}
  }
  return out
 }
@@ -43,15 +44,19 @@ async function annotate(pdf,o){
  for(const [k,v] of o.fields){
  const f=form.getField(k)
  if(f instanceof PDFLib.PDFCheckBox)v==='Checked'?f.check():f.uncheck()
+ else if(f instanceof PDFLib.PDFDropdown||f instanceof PDFLib.PDFRadioGroup)f.select(v)
  else f.setText(v)
  }
  for(const m of o.marks){
- const p=pdf.getPage(m.page-1),crop=p.getCropBox(),x=m.x+crop.x,top=crop.y+crop.height-m.y,y=top-m.h
- const color=ink(m.color),rect={x,y,width:m.w,height:m.h}
+ const p=pdf.getPage(m.page-1),crop=p.getCropBox(),angle=((p.getRotation().angle%360)+360)%360
+ const map=(x,y)=>angle===90?{x:crop.x+y,y:crop.y+x}:angle===180?{x:crop.x+crop.width-x,y:crop.y+y}:angle===270?{x:crop.x+crop.width-y,y:crop.y+crop.height-x}:{x:crop.x+x,y:crop.y+crop.height-y}
+ const at=map(m.x,m.y+m.h),top=map(m.x,m.y),color=ink(m.color),rotate=degrees(angle),rect={...at,width:m.w,height:m.h,rotate}
+ const text=map(m.x,m.y+m.size),center=map(m.x+m.w/2,m.y+m.h/2)
+
  if(m.file)p.drawImage(await image(pdf,m.file),rect)
- else if(['Text','Date'].includes(m.type))p.drawText(m.value,{x,y:top-m.size,size:m.size,color})
- else if(m.type==='Circle')p.drawEllipse({x:x+m.w/2,y:y+m.h/2,xScale:m.w/2,yScale:m.h/2,borderColor:color,borderWidth:1})
- else if(m.type==='Line')p.drawLine({start:{x,y:top},end:{x:x+m.w,y:top},color,thickness:1.5})
+ else if(['Text','Date'].includes(m.type))p.drawText(m.value,{...text,size:m.size,color,rotate})
+ else if(m.type==='Circle')p.drawEllipse({...center,xScale:m.w/2,yScale:m.h/2,rotate,borderColor:color,borderWidth:1})
+ else if(m.type==='Line')p.drawLine({start:top,end:map(m.x+m.w,m.y),color,thickness:1.5})
  else if(m.type==='Box')p.drawRectangle({...rect,borderColor:color,borderWidth:1})
  else if(['Highlight','Whiteout'].includes(m.type))p.drawRectangle({...rect,color:m.type==='Whiteout'?rgb(1,1,1):rgb(1,.86,0),opacity:m.type==='Whiteout'?1:.35})
  else{
@@ -100,7 +105,25 @@ export async function convert(tool,files,o){
  }
  return [output(tool==='merge'?'merged.pdf':base+'.pdf',await dest.save())]
  }
+ if(tool==='ocr')return (await import('./ocr.js')).scan(f,tool,o)
  const data=await f.arrayBuffer()
+ if(tool==='redact'){
+  if(!o.marks?.length)fail('Select an area for redaction first.')
+  const reader=await readPDF(data),dest=await PDFDocument.create()
+  try{
+   if(reader.numPages>100)fail('Redaction is limited to 100 pages per job. Split the document first.')
+   for(let i=1;i<=reader.numPages;i++){
+    o.check();o.progress?.('Rebuilding page '+i+' of '+reader.numPages+'…')
+    const {canvas,width,height}=await render(reader,i,2.5),ctx=canvas.getContext('2d')
+    // The new PDF contains only newly rasterized page pixels. Never copy original objects.
+    ctx.fillStyle='#000'
+    for(const m of o.marks.filter(m=>m.page===i))ctx.fillRect(Math.floor(m.x*canvas.width/width)-2,Math.floor(m.y*canvas.height/height)-2,Math.ceil(m.w*canvas.width/width)+4,Math.ceil(m.h*canvas.height/height)+4)
+    const blob=await imageBlob(canvas,'png'),im=await dest.embedPng(await blob.arrayBuffer());canvas.width=0
+    dest.addPage([width,height]).drawImage(im,{x:0,y:0,width,height})
+   }
+   return [output(base+'-redacted.pdf',await dest.save())]
+  }finally{await reader.destroy()}
+ }
  if(['protect','unlock','cert','repair'].includes(tool))return [output(name,await secure(tool,data,o))]
  if(['docx','xlsx','text','pptx','jpg','png'].includes(tool)||tool==='compress'&&o.quality!=='Lossless rewrite'){
  const reader=await readPDF(data)
@@ -132,7 +155,7 @@ export async function convert(tool,files,o){
  }
  const selected=indices(o.range,n)
  if(['extract','organize'].includes(tool))return [await copy(selected,name)]
- if(tool==='delete'){const keep=pdf.getPageIndices().filter(i=>!selected.includes(i));if(!keep.length)fail('Specify pages to remove and leave at least one page.');return [await copy(keep,name)]}
+ if(tool==='delete'){if(!o.range?.trim())fail('Select the pages to remove first.');const keep=pdf.getPageIndices().filter(i=>!selected.includes(i));if(!keep.length)fail('Specify pages to remove and leave at least one page.');return [await copy(keep,name)]}
  if(tool==='rotate')for(const i of new Set(selected)){const p=pdf.getPage(i);p.setRotation(degrees((p.getRotation().angle+Number(o.degrees))%360))}
  if(tool==='meta'){pdf.setTitle(o.Title);pdf.setAuthor(o.Author);pdf.setSubject(o.Subject);pdf.setKeywords(o.Keywords.split(','))}
  if(['fill','edit','form'].includes(tool)){if(!o.marks.length&&!o.fields.length&&!o.findText)fail('Click on the page to add a mark first.');await annotate(pdf,o)}

@@ -1,4 +1,4 @@
-import {copyFileSync,writeFileSync,readFileSync,readdirSync} from 'node:fs'
+import {copyFileSync,writeFileSync,readFileSync,readdirSync,mkdirSync} from 'node:fs'
 import {build} from 'esbuild'
 const deps='node_modules'
 for(const [from,to] of [
@@ -14,3 +14,17 @@ for(const path of Object.keys(result.metafile.inputs)){
 let notices=''
 for(const dir of paths)for(const f of readdirSync(dir).filter(f=>/^license/i.test(f)))notices+=dir+'/'+f+'\n'+readFileSync(dir+'/'+f,'utf8')+'\n'
 writeFileSync('public/notices.txt',notices)
+
+// Browser OCR assets, fetched only as static same-origin resources.
+mkdirSync('public/ocr',{recursive:true})
+for(const [from,to] of [
+ ['tesseract.js/dist/tesseract.min.js','tesseract.min.js'],
+ ['tesseract.js/dist/worker.min.js','worker.min.js'],
+ ['tesseract.js-core/tesseract-core-lstm.wasm.js','tesseract-core-lstm.wasm.js'],
+ ['tesseract.js-core/tesseract-core-lstm.wasm','tesseract-core-lstm.wasm'],
+ ['@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz','eng.traineddata.gz'],
+ ['tesseract.js/LICENSE.md','tesseract-license.txt'],
+ ['@tesseract.js-data/eng/package.json','language-package.json'],['tesseract.js-core/LICENSE','core-license.txt'],
+ ['tesseract.js/dist/worker.min.js.LICENSE.txt','worker-notices.txt'],
+ ['tesseract.js/dist/tesseract.min.js.LICENSE.txt','runtime-notices.txt']
+])copyFileSync(deps+'/'+from,'public/ocr/'+to)

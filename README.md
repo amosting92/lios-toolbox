@@ -4,8 +4,10 @@
 
 ## Tools
 
-- Convert images, UTF-8 text, HTML text, DOCX, XLSX and PPTX into PDFs individually or in a mixed batch.
+- Convert images, UTF-8 text, HTML headings/lists/tables, DOCX, XLSX and PPTX into PDFs individually or in a mixed batch.
 - Export PDFs to Word, Excel, PowerPoint, JPG, PNG or plain text.
+- Run English OCR locally to extract text or create a searchable raster PDF.
+- Permanently redact selected regions with a new image-only PDF (no source text, forms or objects).
 - Merge, split, compress, rotate, delete, extract and reorder pages.
 - Edit simple text, add overlays, fill forms, place signature images and prepare interactive fields. Add watermarks or page numbers, edit metadata or attempt a PDF rewrite.
 - Protect with AES-256, remove protection using the known password or sign using a P12/PFX digital ID.
@@ -15,27 +17,32 @@
 
 This is a browser utility. Keep originals and review the output before sharing it.
 
-- DOCX imports paragraph text, XLSX imports saved values, and PPTX imports basic slide text and pictures. Legacy binary Office files, charts, complex layouts and full HTML styling are unsupported.
-- PDF to Word and Excel infer paragraphs and cells from text positions. Scans need OCR. PowerPoint slides use page images.
-- Text replacement works on single ASCII text runs with standard fonts. Review line lengths. Overlays and white boxes are not secure redaction.
+- DOCX imports paragraphs, heading levels, basic emphasis, tables and local PNG/JPEG pictures. XLSX imports saved values and PPTX imports basic slide text and pictures. Legacy binary Office files, charts, advanced layout, embedded fonts, full CSS and exact Office-engine fidelity remain unsupported.
+- PDF to Word and Excel infer paragraphs and cells from text positions. Scans need OCR first. PowerPoint exports offer page-image fidelity or approximate editable text. OCR supports English and rebuilt searchable PDFs with recognized text layers; check recognition accuracy.
+- Text replacement works on single ASCII text runs with standard fonts. Review line lengths. Overlays and white boxes are not secure redaction. The separate Redact tool rebuilds every page from pixels and discards original objects, including searchable text, links, forms and signatures. Verify visual coverage before sharing.
 - Image compression flattens pages, losing searchable text, links and forms. Repair is a best-effort rewrite. Page edits and reassembly may change bookmarks, forms or invalidate signatures.
 - Certificate signing uses a local digital ID without external timestamping. Check signatures in a trusted viewer. An image alone is a visual mark.
-- Processing consumes browser memory. Use smaller batches on mobile.
+- Processing consumes browser memory. Input limits: 100 MB per file, 250 MB per workspace, 100 files, and 2,000 PDF pages. OCR is limited to 50 selected pages; redaction to 100 pages. Office ZIP entries and XML are bounded before and during expansion. Use smaller batches on mobile.
 
 ## Privacy
 
-Files stay in the active tab. The site requests web assets from its host and does not upload documents, passwords or signing keys. No app file history. Leaving a tool clears the selection and generated links. A custom confirmation protects in-app navigation. Browsers control their own reload and close warnings. Downloads remain on your device.
+Files stay in the active tab. OCR assets and language models are bundled on the same host; recognition runs in a worker without a persistent document cache. The site requests web assets from its host and does not upload documents, passwords or signing keys. No app file history. Leaving a tool clears the selection and generated links. A custom confirmation protects in-app navigation. Browsers control their own reload and close warnings. Downloads remain on your device.
 
 ## Development
 
 With Node.js 22.18+ or 24+, npm and Python 3 installed:
 
-    npm install
+    npm ci
     npm run build
     npm test
     python -m http.server 8080 --bind 127.0.0.1 --directory public
 
-Open http://127.0.0.1:8080. Only serve the public folder. Do not place sample files or certificates in that directory. The build copies bundled libraries and license notices and builds the local security module.
+Open http://127.0.0.1:8080. For optional synthetic browser QA (requires Chromium and OpenSSL; Poppler is optional):
+
+    npx playwright install chromium
+    npm run test:browser
+
+The browser test starts a private local static server with production CSP and removes generated synthetic inputs/results after testing. Only serve the public folder. Do not place sample files or certificates in that directory. The build copies bundled libraries and license notices and builds the local security module.
 
 For Cloudflare Workers, set your own Worker name and domain in wrangler.toml before deploying. This site uses manual deployment. Pushing a commit runs checks, not a production release.
 
