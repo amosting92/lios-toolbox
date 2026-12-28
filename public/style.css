@@ -46,3 +46,26 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,su
 .card::after{content:'';width:7px;height:7px;border-top:1.4px solid var(--mute);border-right:1.4px solid var(--mute);transform:rotate(45deg);top:23px;right:19px}.theme-icon{width:18px;height:18px;display:block}
 
 @media(prefers-reduced-motion:reduce){.search{transition:none}}
+
+#welcome{max-width:min(530px,calc(100vw - 28px));max-height:calc(100dvh - 28px);overflow:auto;border:1px solid var(--line);border-radius:20px}
+#welcome::backdrop{background:#122e41a6;backdrop-filter:blur(8px)}
+.welcome-accent{height:5px;background:linear-gradient(90deg,#096f60,#6dddb4)}
+.welcome-body{padding:24px 27px 18px}
+.welcome-brand{display:flex;align-items:center;gap:10px;font-weight:750;font-size:17px;border-bottom:1px solid var(--line);padding-bottom:14px}
+.welcome-brand .logo{display:grid;place-items:center;display:block;text-align:center;flex:0 0 37px}
+.welcome-brand small{margin-left:auto;letter-spacing:1px;font-size:9px;text-align:right}
+#welcome-title{font-size:clamp(24px,4vw,30px);letter-spacing:-1px;line-height:1.2;margin:18px 0 7px;outline:none}
+#welcome-title span{color:var(--green)}
+#welcome-subtitle{font-size:14px}
+.welcome-promises{list-style:none;margin:21px 0;padding:0;display:grid;gap:13px}
+.welcome-promises li{display:flex;align-items:flex-start;gap:11px}
+.welcome-promises b{font-size:14px}.welcome-promises p{font-size:13px;line-height:1.45;margin-top:2px}
+.welcome-icon{width:37px;height:37px;flex:0 0 37px;display:grid;place-items:center;background:var(--pale);color:var(--green);border-radius:11px}
+#welcome-agreement label{display:block;font-size:13px;margin-bottom:6px}
+#welcome-input{min-height:44px;font-size:16px}
+#welcome-start,#welcome-close{display:flex;width:100%;align-items:center;justify-content:center;gap:9px;background:#096f60;color:white;font-size:15px;min-height:46px;margin-top:10px}
+#welcome-start:not(:disabled):hover,#welcome-close:hover{background:#075d50;color:white}
+.welcome-note{font-size:11px;text-align:center;margin-top:8px;line-height:1.4}
+.welcome-credit{text-align:center;font-size:12px;color:var(--mute);padding-top:13px;margin-top:17px;border-top:1px solid var(--line)}
+#privacy{font-size:13px;font-weight:500;color:var(--green);padding:5px}
+@media(max-width:430px){.welcome-body{padding:18px 17px 14px}.welcome-brand{padding-bottom:11px}.welcome-brand small{font-size:8px}.welcome-promises{gap:10px;margin:16px 0}.welcome-icon{width:34px;height:34px;flex-basis:34px}.welcome-promises p{font-size:12px}.welcome-credit{margin-top:12px}footer{flex-wrap:wrap;gap:8px}}

@@ -1,6 +1,6 @@
 # Lio’s Toolbox
 
-[Open the toolbox](https://tools.liospov.com) in a modern browser. No account is needed.
+[Open the toolbox](https://tools.liospov.com) in a modern browser. No account is needed. First-time visitors see a privacy and responsible-use welcome screen; only its acknowledgment is stored locally. Open Privacy & use in the footer to revisit it.
 
 ## Tools
 

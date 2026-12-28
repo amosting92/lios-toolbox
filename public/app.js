@@ -83,6 +83,34 @@ function setFind(open,focus=true){
 }
 $('find-toggle').onclick=()=>setFind($('find').hidden)
 $('find').oninput=cards;cards()
+// Store only the versioned privacy acknowledgment, never documents or file names.
+const welcomeKey='lios-toolbox:welcome:v1'
+let welcomeAccepted=false
+try{welcomeAccepted=localStorage.getItem(welcomeKey)==='accepted'}catch{}
+function showWelcome(){
+ $('welcome-agreement').hidden=welcomeAccepted
+ $('welcome-close').hidden=!welcomeAccepted
+ $('welcome-input').value=''
+ $('welcome-start').disabled=true
+ $('welcome').showModal()
+ $('welcome-title').focus()
+}
+const canStart=()=>$('welcome-input').value.trim().toLowerCase()==='agree'
+$('welcome-input').oninput=()=>{$('welcome-start').disabled=!canStart()}
+function acceptWelcome(){
+ if(!canStart())return
+ welcomeAccepted=true
+ try{localStorage.setItem(welcomeKey,'accepted')}catch{}
+ $('welcome').close()
+ $('welcome-input').value=''
+ $('find-toggle').focus()
+}
+$('welcome-start').onclick=acceptWelcome
+$('welcome-input').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();acceptWelcome()}}
+$('welcome-close').onclick=()=>$('welcome').close()
+$('welcome').oncancel=e=>{if(!welcomeAccepted)e.preventDefault()}
+$('privacy').onclick=showWelcome
+if(!welcomeAccepted)showWelcome()
 function dirty(){return !!(files.length||urls.length||marks.length||busy||$all('#options input[type=file]').some(e=>e.files.length))}
 function guard(action,label='Discard & leave',title='Leave this workspace?',removeName=''){
  if($('leave').open)return
@@ -116,7 +144,7 @@ $('clear').onclick=()=>guard(()=>openTool(id,mode),'Clear files','Clear this wor
 $('theme').onclick=()=>document.documentElement.classList.toggle('dark')
 $('share').onclick=async()=>{try{await navigator.clipboard.writeText(location.origin);toast('Site link copied')}catch{toast(location.origin)}}
 window.onkeydown=e=>{
- if($('leave').open)return
+ if($('leave').open||$('welcome').open)return
  if(e.key==='Escape'&&!$('catalog').hidden&&!$('find').hidden){e.preventDefault();setFind(false);return}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();guard(()=>{if(id){history.replaceState(null,'',location.pathname);openTool('','')}setFind(true)})}
 }

@@ -23,6 +23,16 @@ async function startServer(){
  const page=await browser.newPage({viewport:{width:1366,height:768},acceptDownloads:true});const errors=[],violations=[],requests=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'||m.text().includes('Content Security Policy'))violations.push(m.text())});page.on('request',r=>requests.push([r.method(),r.url()]));
  await page.goto(origin);await page.locator('.card').first().waitFor();
+ const welcome=page.locator('#welcome'),agree=page.locator('#welcome-input'),start=page.locator('#welcome-start');
+ assert(await welcome.isVisible());assert(await start.isDisabled());await page.keyboard.press('Escape');assert(await welcome.isVisible());
+ await agree.fill('not agreed');assert(await start.isDisabled());
+ for(const width of [320,390,768,1366]){await page.setViewportSize({width,height:640});assert(await welcome.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'welcome horizontal overflow '+width);assert(await welcome.evaluate(e=>e.getBoundingClientRect().height<=innerHeight))}
+ await agree.fill(' AGREE ');assert(await start.isEnabled());await start.click();assert(!(await welcome.isVisible()));
+ await page.reload();assert(!(await welcome.isVisible()));await page.locator('#privacy').click();assert(await welcome.isVisible());assert(!(await agree.isVisible()));await page.locator('#welcome-close').click();
+ assert.equal(await page.evaluate(()=>JSON.stringify({...localStorage})),JSON.stringify({'lios-toolbox:welcome:v1':'accepted'}));
+ const fresh=await browser.newPage({viewport:{width:390,height:640}});await fresh.goto(origin);assert(await fresh.locator('#welcome').isVisible());await fresh.close();
+ await page.setViewportSize({width:1366,height:768});
+ console.log('PASS Welcome: first visit, disabled invalid text, Escape guard, responsive, remembered acknowledgment, privacy revisit, new browser');
  assert.equal(await page.locator('.card').count(),32);
  const find=page.locator('#find'),toggle=page.locator('#find-toggle');
  assert(!(await find.isVisible()));assert.equal(await toggle.getAttribute('aria-expanded'),'false');assert.equal(await page.locator('kbd').count(),0);
@@ -120,7 +130,7 @@ async function startServer(){
  console.log(JSON.stringify(result.results));if(result.signature)fs.writeFileSync(out('signed.pdf'),Buffer.from(result.signature));
  assert(result.results.every(r=>r[1]==='PASS'),JSON.stringify(result.results.filter(r=>r[1]!=='PASS')));
  assert(!requests.some(([m,u])=>m!=='GET'||!u.startsWith(origin)),JSON.stringify(requests.filter(([m,u])=>m!=='GET'||!u.startsWith(origin))));
- assert.deepEqual(errors,[]);assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);assert(!violations.some(x=>x.includes('violates')||x.includes('Content Security Policy')),violations.join('\n'));
+ assert.deepEqual(errors,[]);assert.equal(await page.evaluate(()=>JSON.stringify({...localStorage})),JSON.stringify({'lios-toolbox:welcome:v1':'accepted'}));assert.equal(await page.evaluate(()=>sessionStorage.length),0);assert(!violations.some(x=>x.includes('violates')||x.includes('Content Security Policy')),violations.join('\n'));
  try{const text=execFileSync('pdftotext',[out('redacted.pdf'),'-'],{encoding:'utf8'});assert.equal(text.trim(),'');const sig=execFileSync('pdfsig',[out('signed.pdf')],{encoding:'utf8'});assert.match(sig,/Signature Validation: Signature is Valid/);console.log('PASS independent Poppler: redacted PDF has no text; synthetic signature integrity valid (self-signed certificate not trusted).')}catch(e){if(e.code!=='ENOENT')throw e;console.log('Optional Poppler checks unavailable.')}
  console.log('PASS UI: 32 tools; OCR TXT and searchable PDF, rotated edit, redaction, responsive layout, cancel guard, no document upload or external requests');
  }finally{await browser.close()}
