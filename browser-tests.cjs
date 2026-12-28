@@ -24,6 +24,16 @@ async function startServer(){
  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'||m.text().includes('Content Security Policy'))violations.push(m.text())});page.on('request',r=>requests.push([r.method(),r.url()]));
  await page.goto(origin);await page.locator('.card').first().waitFor();
  assert.equal(await page.locator('.card').count(),32);
+ const find=page.locator('#find'),toggle=page.locator('#find-toggle');
+ assert(!(await find.isVisible()));assert.equal(await toggle.getAttribute('aria-expanded'),'false');assert.equal(await page.locator('kbd').count(),0);
+ for(const width of [320,390,768,1366]){
+  await page.setViewportSize({width,height:768});await toggle.click();assert(await find.isVisible());assert(await find.evaluate(e=>document.activeElement===e));assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+  await find.fill('ocr');assert(await page.locator('.card').count()>0);assert(await page.locator('.card').count()<32);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'expanded Find bar overflow '+width);
+  await page.keyboard.press('Escape');assert(!(await find.isVisible()));assert.equal(await page.locator('.card').count(),32);
+ }
+ await page.keyboard.press('Control+k');assert(await find.isVisible());await find.fill('no-such-tool');assert.equal(await page.locator('.card').count(),0);await toggle.click();assert(!(await find.isVisible()));assert.equal(await page.locator('.card').count(),32);
+ console.log('PASS Find icon: compact, expandable, focus, filtering, keyboard, mobile and desktop');
  for(const width of [320,390,768,1366]){await page.setViewportSize({width,height:768});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow '+width)}
  await page.screenshot({path:out('catalog.png'),fullPage:true});
  const doc=await PDFDocument.create();const font=await doc.embedFont(StandardFonts.Helvetica);
