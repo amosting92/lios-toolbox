@@ -46,6 +46,28 @@ async function startServer(){
  const recognized=await page.evaluate(async bytes=>{const {readPDF}=await import('/engine.js'),pdf=await readPDF(new Uint8Array(bytes));try{return (await (await pdf.getPage(1)).getTextContent()).items.map(x=>x.str).join(' ')}finally{await pdf.destroy()}},[...fs.readFileSync(out('searchable.pdf'))]);assert.match(recognized.replace(/\s+/g,' '),/LOCAL OCR TEST/i);
 
  await page.locator('#back').click();await page.locator('#discard').click();
+ // PDF-to-Word auto mode must retain digital text and OCR the scanned page, in order.
+ const mixed=await PDFDocument.create(),digital=mixed.addPage([600,350]);const mixedFont=await mixed.embedFont(StandardFonts.Helvetica)
+ digital.drawText('DIGITAL PAGE FIRST',{x:32,y:270,size:22,font:mixedFont})
+ const scanned=await PDFDocument.load(scan);mixed.addPage((await mixed.copyPages(scanned,[0]))[0])
+ await page.getByRole('button',{name:/^PDF to Word /}).click()
+ assert.equal(await page.locator('#opt-wordOCR').inputValue(),'Auto (recommended)')
+ await page.locator('#picker').setInputFiles({name:'mixed.pdf',mimeType:'application/pdf',buffer:Buffer.from(await mixed.save())})
+ async function wordOutput(mode,name){
+  await page.locator('#opt-wordOCR').selectOption(mode);const downloading=page.waitForEvent('download',{timeout:90000})
+  await page.locator('#run').click();const download=await downloading;await download.saveAs(out(name))
+  return (await JSZip.loadAsync(fs.readFileSync(out(name)))).file('word/document.xml').async('string')
+ }
+ const automatic=await wordOutput('Auto (recommended)','mixed-auto.docx')
+ assert.match(automatic,/DIGITAL PAGE FIRST/);assert.match(automatic,/LOCAL OCR TEST/);assert(automatic.indexOf('DIGITAL PAGE FIRST')<automatic.indexOf('LOCAL OCR TEST'))
+ assert.equal((automatic.match(/DIGITAL PAGE FIRST/g)||[]).length,1)
+ assert(!automatic.includes('[No readable text detected'))
+ const digitalOnly=await wordOutput('Selectable text only','mixed-text.docx')
+ assert.match(digitalOnly,/DIGITAL PAGE FIRST/);assert.match(digitalOnly,/No selectable text on page 2/);assert(!digitalOnly.includes('LOCAL OCR TEST'))
+ const forced=await wordOutput('OCR every page','mixed-forced.docx')
+ assert.match(forced,/LOCAL OCR TEST/);assert.match(forced,/DIGITAL PAGE FIRST/)
+ await page.locator('#back').click();await page.locator('#discard').click();
+ console.log('PASS PDF to Word: automatic mixed digital/scanned conversion, editable DOCX text, forced OCR, and selectable-only mode')
  // Redaction via UI; all original objects are discarded.
  await page.getByRole('button',{name:/^Redact PDF/}).click();await page.locator('#picker').setInputFiles(pdfFixture);await page.locator('#preview').waitFor();
  await page.locator('#opt-width').fill('300');await page.locator('#opt-height').fill('80');const rect=await page.locator('#sheet').boundingBox();await page.locator('#sheet').click({position:{x:Math.round(rect.width*32/440),y:Math.round(rect.height*150/560)}});
