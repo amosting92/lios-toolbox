@@ -47,6 +47,7 @@ async function annotate(pdf,o){
  else if(f instanceof PDFLib.PDFDropdown||f instanceof PDFLib.PDFRadioGroup)f.select(v)
  else f.setText(v)
  }
+ const embeddedFonts=new Map()
  for(const m of o.marks){
  const p=pdf.getPage(m.page-1),crop=p.getCropBox(),angle=((p.getRotation().angle%360)+360)%360
  const map=(x,y)=>angle===90?{x:crop.x+y,y:crop.y+x}:angle===180?{x:crop.x+crop.width-x,y:crop.y+y}:angle===270?{x:crop.x+crop.width-y,y:crop.y+crop.height-x}:{x:crop.x+x,y:crop.y+crop.height-y}
@@ -54,7 +55,14 @@ async function annotate(pdf,o){
  const text=map(m.x,m.y+m.size),center=map(m.x+m.w/2,m.y+m.h/2)
 
  if(m.file)p.drawImage(await image(pdf,m.file),rect)
- else if(['Text','Date'].includes(m.type))p.drawText(m.value,{...text,size:m.size,color,rotate})
+ else if(['Text','Date'].includes(m.type)){
+  const family=m.font==='Serif'?['TimesRoman','TimesRomanBold','TimesRomanItalic','TimesRomanBoldItalic']:m.font==='Monospace'?['Courier','CourierBold','CourierOblique','CourierBoldOblique']:['Helvetica','HelveticaBold','HelveticaOblique','HelveticaBoldOblique']
+  const key=family[(m.bold?1:0)+(m.italic?2:0)]
+  if(!embeddedFonts.has(key))embeddedFonts.set(key,await pdf.embedFont(StandardFonts[key]))
+  const font=embeddedFonts.get(key)
+  try{font.encodeText(m.value)}catch{fail('This text contains characters unsupported by the selected PDF font. Use standard Latin characters.')}
+  p.drawText(m.value,{...text,font,size:m.size,color,rotate})
+ }
  else if(m.type==='Circle')p.drawEllipse({...center,xScale:m.w/2,yScale:m.h/2,rotate,borderColor:color,borderWidth:1})
  else if(m.type==='Line')p.drawLine({start:top,end:map(m.x+m.w,m.y),color,thickness:1.5})
  else if(m.type==='Box')p.drawRectangle({...rect,borderColor:color,borderWidth:1})

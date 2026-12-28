@@ -126,3 +126,22 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,su
 .about-page{padding:40px 0 10px}.about-head{max-width:740px;margin-bottom:26px}.about-head p{font-size:16px;line-height:1.6}.about-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.about-grid article{background:var(--surface);border:1px solid var(--line);border-radius:15px;padding:22px}.about-num{color:var(--green);font-size:13px;font-weight:800;letter-spacing:1px}.about-grid h2,.about-bottom h2{font-size:21px;letter-spacing:-.5px;margin:6px 0 10px}.about-grid p{font-size:14px;line-height:1.65}.about-bottom{display:flex;align-items:center;gap:12px;background:var(--pale);border-radius:14px;margin-top:18px;padding:20px}.about-bottom>div{flex:1;min-width:0}.about-bottom a{font-weight:650;text-decoration:none;padding:10px 13px;border-radius:9px;white-space:nowrap}.about-bottom button{white-space:nowrap}
 @media(max-width:760px){.landing{padding-top:26px}.landing-hero{grid-template-columns:1fr;gap:22px;min-height:0}.landing-copy h1{font-size:clamp(39px,9vw,55px);letter-spacing:-2.1px;margin:12px 0}.landing-copy>p{font-size:15px}.landing-actions{margin:19px 0 22px}.landing-facts{max-width:none;padding-top:12px}.landing-art{padding:19px;gap:14px}.art-browser-body{min-height:180px;padding:13px;gap:12px;grid-template-columns:43px 1fr}.art-page{height:151px;width:110px;padding:14px}.front-page{gap:6px}.art-passes div{padding:8px 6px;font-size:12px}.landing-foot{align-items:start;flex-direction:column;gap:4px}.about-page{padding-top:26px}.about-grid{grid-template-columns:1fr}.about-bottom{flex-wrap:wrap}.about-bottom>div{flex-basis:100%}.batch-entry{padding:10px}.batch-entry small{font-size:11px}.landing-primary,.landing-secondary{font-size:14px;padding:11px 13px}}
 @media(max-width:350px){.landing-copy h1{font-size:36px}.landing-art{padding:13px}.art-passes div{font-size:11px;gap:4px}.landing-primary,.landing-secondary{font-size:13px;padding:10px}.landing-actions{gap:6px}}
+
+/* Direct PDF annotations: the page is the editing surface. */
+.edit-toolbar{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:10px;margin:10px 0;font-size:12px}
+.editor-kicker{width:100%;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--green)}
+.edit-toolbar label{display:grid;gap:3px;font-size:11px;font-weight:600;min-width:0}
+.edit-toolbar input,.edit-toolbar select{font-size:12px;padding:6px;border-radius:7px;min-height:32px;width:auto;max-width:100%}
+.edit-toolbar input[type=number]{width:66px}.edit-toolbar input[type=color]{width:38px;padding:3px}.edit-toolbar input[type=file]{width:100%}
+.editor-styles{display:flex;gap:3px}.editor-styles button{border:1px solid var(--line);padding:5px 10px;border-radius:7px;min-height:32px}.editor-styles button[aria-pressed=true]{background:var(--pale);color:var(--green);border-color:var(--green)}#style-italic{font-style:italic}
+.editor-tip{width:100%;font-size:11px;color:var(--mute)}
+#marks .inline-text{pointer-events:auto;z-index:1;line-height:1;outline:1px dashed transparent;white-space:nowrap}
+#marks .inline-text.selected,#marks .inline-text:hover,#marks .inline-text:focus-within{outline-color:#078877;z-index:2}
+.inline-value{display:block;border:0!important;padding:0!important;background:transparent!important;color-scheme:light;box-shadow:none;outline:none!important;border-radius:0;line-height:1.2;min-width:0}
+.inline-value::placeholder{color:#637480;font-size:12px}
+.inline-actions{position:absolute;bottom:100%;left:0;display:none;align-items:center;background:#096f60;border-radius:5px;overflow:hidden;color:white;box-shadow:0 2px 4px #0002}
+.inline-text.selected .inline-actions,.inline-text:focus-within .inline-actions,.inline-text:hover .inline-actions{display:flex}
+.inline-text.handle-below .inline-actions{bottom:auto;top:100%}
+.inline-actions button{color:white;background:transparent;line-height:1.1;font-size:11px;padding:6px 7px;border-radius:0;white-space:nowrap}
+.inline-actions button:hover:not(:disabled){background:#07564b;color:white}
+.inline-move{cursor:grab;touch-action:none}.inline-move:active{cursor:grabbing}

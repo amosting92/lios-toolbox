@@ -41,6 +41,7 @@ const $all=s=>[...document.querySelectorAll(s)]
 function make(tag,text,parent,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;if(parent)parent.append(e);return e}
 function button(label,parent,fn){const b=make('button',label,parent);b.onclick=fn;return b}
 let group=0,id='',mode='',files=[],marks=[],page=1,pages=0,version=0,renderId=0,urls=[],busy=false,pending=null,fields=[],drag=null
+let selectedText=null
 let workspaceCurrent=null,workspaceUndo=[],workspaceRedo=[],workspaceDownloadURL=null,workspaceChanged=false,workspaceExportPending=false,workspaceStatus=''
 const multi=['merge','images'], visual=['edit','fill','form','redact'],security=['protect','unlock','cert']
 const toast=t=>{$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,3200)}
@@ -131,6 +132,7 @@ let jobCancel=null;
 function cleanup(){
  if(jobCancel){jobCancel();jobCancel=null;}
  $("options").inert=false;marks.forEach(m=>{if(m.img)URL.revokeObjectURL(m.img)});version++;renderId++;workspaceChanged=false;workspaceExportPending=false;drag=null;urls.forEach(u=>URL.revokeObjectURL(u));urls=[];files=[];marks=[];fields=[];busy=false;page=1;pages=0
+ selectedText=null;$('edit-toolbar').replaceChildren();$('edit-toolbar').hidden=true;$('edit-toolbar').inert=false;$('marks').inert=false
  for(const k of ['list','results','options','marks'])$(k).replaceChildren()
  $('tiles')?.remove();$('picker').value='';$('preview').hidden=true;$('page').width=0;$('run').disabled=true;$('msg').textContent=''
 }
@@ -298,11 +300,30 @@ function openTool(key,kind=''){
  field('replacement','Replace with','','text',details)
  make('p','For single text runs in standard fonts. Replacement appears in the processed result. Longer text can overlap.',details,'muted')
  }
- field('mark','Click the page to place',items)
- field('label',id==='form'?'Field name':'Text','')
+ const controls=id==='edit'?$('edit-toolbar'):$('options')
+ if(id==='edit'){controls.hidden=false;controls.className='edit-toolbar';make('span','On-page editor',controls,'editor-kicker')}
+ const markTool=field('mark',id==='edit'?'Tool':'Click the page to place',items,'text',controls)
+ if(id==='edit'){
+   markTool.options[0].textContent='Add text';markTool.options[0].value='Text'
+   markTool.onchange=()=>{selectedText=null;paint();updateEditorControls()}
+ }else field('label',id==='form'?'Field name':'Text','')
  if(id==='form')field('choices','Dropdown choices','Yes,No')
- else{field('photo','Image or signature','','file').accept='image/png,image/jpeg';field('color','Ink','#164578','color')}
- field('sizePt','Text size (pt)','14','number');field('width','Width (pt)','125','number');field('height','Height (pt)','32','number')
+ else{field('photo','Image or signature','','file',controls).accept='image/png,image/jpeg';field('color','Color',id==='edit'?'#18243a':'#164578','color',controls)}
+ if(id==='edit')field('font','Font',['Sans serif','Serif','Monospace'],'text',controls)
+ const size=field('sizePt','Size (pt)','14','number',controls);size.min=5;size.max=150
+ field('width','Width (pt)','125','number',controls);field('height','Height (pt)','32','number',controls)
+ if(id==='edit'){
+   const styles=make('div',undefined,controls,'editor-styles')
+   for(const [key,label] of [['bold','B'],['italic','I']]){const b=button(label,styles,()=>{if(busy)return;const next=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',next);if(selectedText){selectedText[key]=next;paint()}});b.id='style-'+key;b.title=key==='bold'?'Bold':'Italic';b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed','false')}
+   $('opt-font').onchange=$('opt-color').oninput=$('opt-sizePt').oninput=()=>{
+     if(!selectedText||busy)return
+     selectedText.font=get('font');selectedText.color=get('color')
+     const size=+get('sizePt');if(Number.isFinite(size)&&size>=5&&size<=150)selectedText.size=size
+     paint()
+   }
+   make('p','Click the page and type. Select text to change its style; drag its move handle to reposition.',controls,'editor-tip')
+   updateEditorControls()
+ }
  make('div','',$('options')).id='fields'
  }
  if(id==='cert'){field('p12','Digital ID (.p12 or .pfx)','','file').accept='.p12,.pfx';field('photo','Optional signature image on first page','','file').accept='image/png,image/jpeg'}
@@ -369,11 +390,49 @@ async function preview(){
  paint()
  }finally{await pdf.destroy()}
 }
-for(const [k,delta] of [['prev',-1],['next',1]])$(k).onclick=()=>{page+=delta;preview().catch(()=>toast('Unable to preview this page.'))}
-$('undo').onclick=()=>{const i=marks.findLastIndex(x=>x.page===page);if(i>=0){if(marks[i].img)URL.revokeObjectURL(marks[i].img);marks.splice(i,1)}paint()}
+for(const [k,delta] of [['prev',-1],['next',1]])$(k).onclick=()=>{selectedText=null;page+=delta;preview().catch(()=>toast('Unable to preview this page.'))}
+$('undo').onclick=()=>{const i=marks.findLastIndex(x=>x.page===page);if(i>=0){if(marks[i].img)URL.revokeObjectURL(marks[i].img);if(selectedText===marks[i])selectedText=null;marks.splice(i,1)}paint()}
+const editorFonts={'Sans serif':'Arial, sans-serif',Serif:'Times New Roman, serif',Monospace:'Courier New, monospace'}
+function updateEditorControls(){
+ if(id!=='edit'||!$('opt-mark'))return
+ const type=get('mark'),textMode=type==='Text'
+ for(const key of ['font','sizePt','color','width','height','photo']){
+   const el=$('opt-'+key);el.parentElement.hidden=key==='photo'?!type.includes('Image'):['font','sizePt'].includes(key)?!textMode:['width','height'].includes(key)?textMode:false
+ }
+ $('style-bold').parentElement.hidden=!textMode
+}
+function selectTextMark(m){
+ selectedText=m;$('opt-mark').value='Text';$('opt-font').value=m.font||'Sans serif';$('opt-sizePt').value=m.size;$('opt-color').value=m.color
+ for(const key of ['bold','italic'])$('style-'+key).setAttribute('aria-pressed',String(!!m[key]))
+ for(const n of $all('#marks .inline-text'))n.classList.toggle('selected',n.mark===m)
+ updateEditorControls()
+}
+function textOverlay(m,box,scale){
+ const el=make('div',undefined,box,'inline-text');el.mark=m;el.classList.toggle('selected',m===selectedText)
+ const input=make('input',undefined,el,'inline-value');input.type='text';input.value=m.value;input.placeholder='Type here';input.autocomplete='off';input.spellcheck=false;input.setAttribute('aria-label','Text on page');input.maxLength=2000
+ Object.assign(input.style,{fontSize:m.size*scale+'px',color:m.color,fontFamily:editorFonts[m.font]||editorFonts['Sans serif'],fontWeight:m.bold?'700':'400',fontStyle:m.italic?'italic':'normal'})
+ function position(){
+   el.style.left=m.x*scale+'px';el.style.top=m.y*scale+'px'
+   const ctx=$('page').getContext('2d');ctx.save();ctx.font=(m.italic?'italic ':'')+(m.bold?'700 ':'400 ')+m.size*scale+'px '+(editorFonts[m.font]||editorFonts['Sans serif']);const width=ctx.measureText(m.value||'Type here').width;ctx.restore()
+   input.style.width=Math.max(20,Math.min(Math.max(20,(pointWidth-m.x)*scale),width+8))+'px';input.style.height=Math.max(12,m.size*scale*1.2)+'px'
+   el.classList.toggle('handle-below',m.y*scale<30)
+ }
+ el.onclick=e=>e.stopPropagation();input.onfocus=()=>selectTextMark(m);input.oninput=()=>{m.value=input.value;position()}
+ input.onkeydown=e=>{if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();input.blur()}}
+ const actions=make('div',undefined,el,'inline-actions')
+ const move=button('↔ Move',actions,e=>e.stopPropagation());move.className='inline-move';move.setAttribute('aria-label','Move text')
+ move.onpointerdown=e=>{if(busy||e.button!==0)return;e.preventDefault();e.stopPropagation();selectTextMark(m);move.setPointerCapture(e.pointerId);const x=e.clientX,y=e.clientY,ox=m.x,oy=m.y
+   move.onpointermove=ev=>{m.x=Math.max(0,Math.min(pointWidth-Math.min(pointWidth,input.offsetWidth/scale),ox+(ev.clientX-x)/scale));m.y=Math.max(0,Math.min(Math.max(0,pointHeight-m.size*1.2),oy+(ev.clientY-y)/scale));position()}
+   move.onlostpointercapture=()=>{move.onpointermove=null}
+ }
+ move.onkeydown=e=>{if(busy||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();selectTextMark(m);const d=e.shiftKey?10:1;m.x=Math.max(0,Math.min(pointWidth-Math.min(pointWidth,input.offsetWidth/scale),m.x+(e.key==='ArrowRight'?d:e.key==='ArrowLeft'?-d:0)));m.y=Math.max(0,Math.min(Math.max(0,pointHeight-m.size*1.2),m.y+(e.key==='ArrowDown'?d:e.key==='ArrowUp'?-d:0)));position()}
+ const remove=button('×',actions,e=>{e.stopPropagation();if(busy)return;marks.splice(marks.indexOf(m),1);if(selectedText===m)selectedText=null;paint()});remove.setAttribute('aria-label','Remove text')
+ position();return input
+}
 function paint(){
  const box=$('marks');box.replaceChildren();const scale=box.clientWidth/pointWidth
  for(const m of marks.filter(m=>m.page===page)){
+ if(id==='edit'&&m.type==='Text'){textOverlay(m,box,scale);continue}
  const el=make(m.img?'img':'span',m.img?undefined:m.value,box)
  Object.assign(el.style,{left:m.x*scale+'px',top:m.y*scale+'px',fontSize:m.size*scale+'px',color:m.color,fontFamily:'Arial'})
  if(m.img)el.src=m.img
@@ -392,7 +451,9 @@ $('sheet').onclick=async e=>{
  if(busy)return
  const rect=$('sheet').getBoundingClientRect(),s=pointWidth/rect.width,type=get('mark'),v=version
  const m={type,page,x:(e.clientX-rect.left)*s,y:(e.clientY-rect.top)*s,size:Math.max(5,Math.min(150,+get('sizePt'))),color:get('color')||'#1860bc',w:Math.max(5,+get('width')),h:Math.max(5,+get('height')),value:'',choices:get('choices')}
- if(type==='Text'||id==='form'){m.value=get('label').trim();if(!m.value)return toast('Enter text or a field name first.')}
+ if(type==='Text'&&id==='edit'){m.font=get('font');m.bold=$('style-bold').getAttribute('aria-pressed')==='true';m.italic=$('style-italic').getAttribute('aria-pressed')==='true';selectedText=m}
+ else if(type==='Text'||id==='form'){m.value=get('label').trim();if(!m.value)return toast('Enter text or a field name first.')}
+ else if(id==='edit')selectedText=null
  if(type==='Date')m.value=new Date().toLocaleDateString('en-PH')
  if(type==='Checkbox')m.w=m.h
  if(!Number.isFinite(m.x)||!Number.isFinite(m.y)||!Number.isFinite(m.w)||!Number.isFinite(m.h)||!Number.isFinite(m.size))return toast('Enter valid mark dimensions.');
@@ -402,7 +463,7 @@ $('sheet').onclick=async e=>{
  m.img=URL.createObjectURL(f);m.file=f
  if(v!==version)return
  }
- marks.push(m);paint()
+ marks.push(m);paint();if(id==='edit'&&m.type==='Text'){const el=$all('#marks .inline-text').find(n=>n.mark===m);el?.querySelector('input').focus()}
 }
 function result(blob,name){
  if(mode==='Workspace'){urls.forEach(u=>URL.revokeObjectURL(u));urls=[];$('results').replaceChildren();make('p','Separate export ready',$('results'),'workspace-result-label');workspaceExportPending=true}
@@ -412,8 +473,8 @@ function result(blob,name){
 $('run').onclick=async()=>{
  if(!files.length||busy)return
  const v=version,tool=id,queue=[...files],opts=Object.fromEntries($all('#options input,#options select').map(e=>[e.id.slice(4),e.type==='file'?e.files[0]:e.value]))
- opts.marks=marks.slice();opts.fields=fields.map(f=>[f.name,f.input.value]);opts.check=()=>{if(version!==v)throw Error('Cancelled')};opts.progress=t=>{if(version===v)$('msg').textContent=t};opts.registerCancel=fn=>{if(version===v)jobCancel=fn;else fn()}
- busy=true;list();$('options').inert=true
+ opts.marks=marks.filter(m=>!(tool==='edit'&&m.type==='Text'&&!m.value.trim()));opts.fields=fields.map(f=>[f.name,f.input.value]);opts.check=()=>{if(version!==v)throw Error('Cancelled')};opts.progress=t=>{if(version===v)$('msg').textContent=t};opts.registerCancel=fn=>{if(version===v)jobCancel=fn;else fn()}
+ busy=true;list();$('options').inert=true;$('edit-toolbar').inert=true;$('marks').inert=true
  try{
  const output=[],errors=[]
  const jobs=multi.includes(tool)?[queue]:queue.map(f=>[f])
@@ -430,7 +491,7 @@ $('run').onclick=async()=>{
  if(output.length===1)result(output[0].blob,output[0].name)
  else if(output.length){const zip=await saveZip(output);opts.check();result(zip,'toolbox-'+tool+'.zip')}
  $('msg').textContent=(output.length?output.length+(output.length===1?' file ready. ':' files ready. '):'')+errors.join(' ')
- }finally{if(v===version){jobCancel=null;busy=false;$('options').inert=false;list()}}
+ }finally{if(v===version){jobCancel=null;busy=false;$('options').inert=false;$('edit-toolbar').inert=false;$('marks').inert=false;list()}}
 }
 if(location.hash==='#workspace')openTool('organize','Workspace');else{openTool('','');showPage(location.hash==='#about'?'about':location.hash==='#tools'?'tools':'home')}
 
