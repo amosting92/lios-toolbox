@@ -90,23 +90,22 @@ try{welcomeAccepted=localStorage.getItem(welcomeKey)==='accepted'}catch{}
 function showWelcome(){
  $('welcome-agreement').hidden=welcomeAccepted
  $('welcome-close').hidden=!welcomeAccepted
- $('welcome-input').value=''
+ $('welcome-input').checked=false
  $('welcome-start').disabled=true
  $('welcome').showModal()
  $('welcome-title').focus()
 }
-const canStart=()=>$('welcome-input').value.trim().toLowerCase()==='agree'
-$('welcome-input').oninput=()=>{$('welcome-start').disabled=!canStart()}
+const canStart=()=>$('welcome-input').checked
+$('welcome-input').onchange=()=>{$('welcome-start').disabled=!canStart()}
 function acceptWelcome(){
  if(!canStart())return
  welcomeAccepted=true
  try{localStorage.setItem(welcomeKey,'accepted')}catch{}
  $('welcome').close()
- $('welcome-input').value=''
+ $('welcome-input').checked=false
  $('find-toggle').focus()
 }
 $('welcome-start').onclick=acceptWelcome
-$('welcome-input').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();acceptWelcome()}}
 $('welcome-close').onclick=()=>$('welcome').close()
 $('welcome').oncancel=e=>{if(!welcomeAccepted)e.preventDefault()}
 $('privacy').onclick=showWelcome

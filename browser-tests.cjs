@@ -25,14 +25,14 @@ async function startServer(){
  await page.goto(origin);await page.locator('.card').first().waitFor();
  const welcome=page.locator('#welcome'),agree=page.locator('#welcome-input'),start=page.locator('#welcome-start');
  assert(await welcome.isVisible());assert(await start.isDisabled());await page.keyboard.press('Escape');assert(await welcome.isVisible());
- await agree.fill('not agreed');assert(await start.isDisabled());
+ assert(!(await agree.isChecked()));assert(await start.isDisabled());
  for(const width of [320,390,768,1366]){await page.setViewportSize({width,height:640});assert(await welcome.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'welcome horizontal overflow '+width);assert(await welcome.evaluate(e=>e.getBoundingClientRect().height<=innerHeight))}
- await agree.fill(' AGREE ');assert(await start.isEnabled());await start.click();assert(!(await welcome.isVisible()));
+ await page.setViewportSize({width:1366,height:768});await page.screenshot({path:out('welcome-desktop.png')});await page.setViewportSize({width:390,height:700});await page.screenshot({path:out('welcome-mobile.png')});await agree.check();assert(await start.isEnabled());await agree.uncheck();assert(await start.isDisabled());await agree.check();assert(await start.isEnabled());await start.click();assert(!(await welcome.isVisible()));
  await page.reload();assert(!(await welcome.isVisible()));await page.locator('#privacy').click();assert(await welcome.isVisible());assert(!(await agree.isVisible()));await page.locator('#welcome-close').click();
  assert.equal(await page.evaluate(()=>JSON.stringify({...localStorage})),JSON.stringify({'lios-toolbox:welcome:v1':'accepted'}));
  const fresh=await browser.newPage({viewport:{width:390,height:640}});await fresh.goto(origin);assert(await fresh.locator('#welcome').isVisible());await fresh.close();
  await page.setViewportSize({width:1366,height:768});
- console.log('PASS Welcome: first visit, disabled invalid text, Escape guard, responsive, remembered acknowledgment, privacy revisit, new browser');
+ console.log('PASS Welcome: first visit, unchecked acknowledgment, Escape guard, responsive, remembered acknowledgment, privacy revisit, new browser');
  assert.equal(await page.locator('.card').count(),32);
  const find=page.locator('#find'),toggle=page.locator('#find-toggle');
  assert(!(await find.isVisible()));assert.equal(await toggle.getAttribute('aria-expanded'),'false');assert.equal(await page.locator('kbd').count(),0);
