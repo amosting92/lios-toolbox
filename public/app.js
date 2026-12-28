@@ -41,7 +41,7 @@ const $all=s=>[...document.querySelectorAll(s)]
 function make(tag,text,parent,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;if(parent)parent.append(e);return e}
 function button(label,parent,fn){const b=make('button',label,parent);b.onclick=fn;return b}
 let group=0,id='',mode='',files=[],marks=[],page=1,pages=0,version=0,renderId=0,urls=[],busy=false,pending=null,fields=[],drag=null
-let selectedText=null
+let selectedText=null,selectedExisting=null,existingRuns=[]
 let workspaceCurrent=null,workspaceUndo=[],workspaceRedo=[],workspaceDownloadURL=null,workspaceChanged=false,workspaceExportPending=false,workspaceStatus=''
 const multi=['merge','images'], visual=['edit','fill','form','redact'],security=['protect','unlock','cert']
 const toast=t=>{$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,3200)}
@@ -132,7 +132,7 @@ let jobCancel=null;
 function cleanup(){
  if(jobCancel){jobCancel();jobCancel=null;}
  $("options").inert=false;marks.forEach(m=>{if(m.img)URL.revokeObjectURL(m.img)});version++;renderId++;workspaceChanged=false;workspaceExportPending=false;drag=null;urls.forEach(u=>URL.revokeObjectURL(u));urls=[];files=[];marks=[];fields=[];busy=false;page=1;pages=0
- selectedText=null;$('edit-toolbar').replaceChildren();$('edit-toolbar').hidden=true;$('edit-toolbar').inert=false;$('marks').inert=false
+ selectedText=null;selectedExisting=null;existingRuns=[];$('edit-toolbar').replaceChildren();$('edit-toolbar').hidden=true;$('edit-toolbar').inert=false;$('marks').inert=false
  for(const k of ['list','results','options','marks'])$(k).replaceChildren()
  $('tiles')?.remove();$('picker').value='';$('preview').hidden=true;$('page').width=0;$('run').disabled=true;$('msg').textContent=''
 }
@@ -293,7 +293,7 @@ function openTool(key,kind=''){
  if(id==='redact'){
  field('mark','Redaction tool',['Redact']);field('width','Width (pt)','125','number');field('height','Height (pt)','32','number');make('p','Click a region to place a black redaction box. Adjust width and height before placing. The entire PDF is flattened.',$('options'),'warning-note')
  }else if(visual.includes(id)){
- const items=id==='form'?['Text field','Checkbox','Dropdown']:id==='fill'?['Text','Date','Signature image']:['Text','Highlight','Box','Circle','Line','Whiteout','Image']
+ const items=id==='form'?['Text field','Checkbox','Dropdown']:id==='fill'?['Text','Date','Signature image']:['Text','Edit text','Highlight','Box','Circle','Line','Whiteout','Image']
  if(id==='edit'){
  const details=make('details','',$('options'));make('summary','Find & replace existing text',details)
  field('findText','Find on all pages','','text',details)
@@ -301,11 +301,14 @@ function openTool(key,kind=''){
  make('p','For single text runs in standard fonts. Replacement appears in the processed result. Longer text can overlap.',details,'muted')
  }
  const controls=id==='edit'?$('edit-toolbar'):$('options')
- if(id==='edit'){controls.hidden=false;controls.className='edit-toolbar';make('span','On-page editor',controls,'editor-kicker')}
+ if(id==='edit'){controls.hidden=false;controls.className='edit-toolbar';make('span','On-page editor',controls,'editor-kicker');make('div',undefined,controls,'editor-mode-buttons').id='editor-mode-buttons'}
  const markTool=field('mark',id==='edit'?'Tool':'Click the page to place',items,'text',controls)
  if(id==='edit'){
    markTool.options[0].textContent='Add text';markTool.options[0].value='Text'
-   markTool.onchange=()=>{selectedText=null;paint();updateEditorControls()}
+   markTool.onchange=()=>{selectedText=null;selectedExisting=null;if(!$('preview').hidden)paint();updateEditorControls()}
+   for(const [value,label] of [['Edit text','Edit Text'],['Text','Add Text']]){
+    const b=button(label,$('editor-mode-buttons'),()=>{markTool.value=value;markTool.onchange()});b.id=value==='Text'?'editor-add-text':'editor-edit-text';b.setAttribute('aria-pressed','false')
+   }
  }else field('label',id==='form'?'Field name':'Text','')
  if(id==='form')field('choices','Dropdown choices','Yes,No')
  else{field('photo','Image or signature','','file',controls).accept='image/png,image/jpeg';field('color','Color',id==='edit'?'#18243a':'#164578','color',controls)}
@@ -321,7 +324,7 @@ function openTool(key,kind=''){
      const size=+get('sizePt');if(Number.isFinite(size)&&size>=5&&size<=150)selectedText.size=size
      paint()
    }
-   make('p','Click the page and type. Select text to change its style; drag its move handle to reposition.',controls,'editor-tip')
+   make('p','',controls,'editor-tip').id='edit-tip'
    updateEditorControls()
  }
  make('div','',$('options')).id='fields'
@@ -381,28 +384,44 @@ let pointWidth=0,pointHeight=0
 async function preview(){
  const n=++renderId;const p=page
  $('preview').hidden=true
- const pdf=await readPDF(await files[0].arrayBuffer())
+ const data=await files[0].arrayBuffer(),pdf=await readPDF(id==='edit'?data.slice(0):data)
  try{
+ let runs=[]
+ if(id==='edit')try{
+  const source=await PDFLib.PDFDocument.load(data),{simpleTextCounts}=await import('./replace.js'),counts=simpleTextCounts(source,p)
+  const original=await pdf.getPage(p),vp=original.getViewport({scale:1}),tc=await original.getTextContent()
+  const shown=new Map();for(const item of tc.items)if(item.str)shown.set(item.str,(shown.get(item.str)||0)+1)
+  for(const item of tc.items){
+   if(!item.str||counts.get(item.str)!==1||shown.get(item.str)!==1||item.dir==='ttb'||!item.transform)continue
+   const [a,b,c,d,e,f]=item.transform,[u,v,w,z,x,y]=vp.transform
+   const t=[u*a+w*b,v*a+z*b,u*c+w*d,v*c+z*d,u*e+w*f+x,v*e+z*f+y]
+   const angle=Math.atan2(t[1],t[0]),size=Math.hypot(t[2],t[3]),style=tc.styles[item.fontName]||{},ascent=style.ascent??(style.descent?1+style.descent:.8),h=size*1.2
+   if(!size||!Number.isFinite(item.width)||item.width<=0)continue
+   runs.push({original:item.str,x:t[4]+Math.sin(angle)*size*ascent,y:t[5]-Math.cos(angle)*size*ascent,w:item.width,h,size,angle,font:style.fontFamily||'Arial'})
+  }
+ }catch{runs=[]}
  const {canvas,width,height}=await render(pdf,p,1.5)
  if(n!==renderId)return
- pointWidth=width;pointHeight=height;const c=$('page');c.width=canvas.width;c.height=canvas.height;c.getContext('2d').drawImage(canvas,0,0)
+ existingRuns=runs;pointWidth=width;pointHeight=height;const c=$('page');c.width=canvas.width;c.height=canvas.height;c.getContext('2d').drawImage(canvas,0,0)
  $('preview').hidden=false;$('counter').textContent=p+' of '+pages;$('prev').disabled=p===1;$('next').disabled=p===pages
- paint()
+ paint();if(id==='edit')updateEditorControls()
  }finally{await pdf.destroy()}
 }
-for(const [k,delta] of [['prev',-1],['next',1]])$(k).onclick=()=>{selectedText=null;page+=delta;preview().catch(()=>toast('Unable to preview this page.'))}
-$('undo').onclick=()=>{const i=marks.findLastIndex(x=>x.page===page);if(i>=0){if(marks[i].img)URL.revokeObjectURL(marks[i].img);if(selectedText===marks[i])selectedText=null;marks.splice(i,1)}paint()}
+for(const [k,delta] of [['prev',-1],['next',1]])$(k).onclick=()=>{selectedText=null;selectedExisting=null;page+=delta;preview().catch(()=>toast('Unable to preview this page.'))}
+$('undo').onclick=()=>{const i=marks.findLastIndex(x=>x.page===page);if(i>=0){if(marks[i].img)URL.revokeObjectURL(marks[i].img);if(selectedText===marks[i])selectedText=null;selectedExisting=null;marks.splice(i,1)}paint()}
 const editorFonts={'Sans serif':'Arial, sans-serif',Serif:'Times New Roman, serif',Monospace:'Courier New, monospace'}
 function updateEditorControls(){
  if(id!=='edit'||!$('opt-mark'))return
- const type=get('mark'),textMode=type==='Text'
+ const type=get('mark'),textMode=type==='Text',existing=type==='Edit text'
  for(const key of ['font','sizePt','color','width','height','photo']){
-   const el=$('opt-'+key);el.parentElement.hidden=key==='photo'?!type.includes('Image'):['font','sizePt'].includes(key)?!textMode:['width','height'].includes(key)?textMode:false
+   const el=$('opt-'+key);el.parentElement.hidden=existing||(key==='photo'?!type.includes('Image'):['font','sizePt'].includes(key)?!textMode:['width','height'].includes(key)?textMode:false)
  }
+ $('editor-add-text').setAttribute('aria-pressed',String(textMode));$('editor-edit-text').setAttribute('aria-pressed',String(existing))
  $('style-bold').parentElement.hidden=!textMode
+ $('edit-tip').textContent=existing?(!$('preview').hidden&&!existingRuns.length?'No directly editable text on this page. Scans, repeated text and unsupported fonts need another approach.':'Click highlighted existing text to replace it in place. Original font and position are retained on Apply. Simple unique text runs only; longer text can overlap.'):textMode?'Click the page and type. Select text to change style; drag its move handle to reposition.':'Click the page to place the selected mark.'
 }
 function selectTextMark(m){
- selectedText=m;$('opt-mark').value='Text';$('opt-font').value=m.font||'Sans serif';$('opt-sizePt').value=m.size;$('opt-color').value=m.color
+ selectedExisting=null;selectedText=m;$('opt-mark').value='Text';$('opt-font').value=m.font||'Sans serif';$('opt-sizePt').value=m.size;$('opt-color').value=m.color
  for(const key of ['bold','italic'])$('style-'+key).setAttribute('aria-pressed',String(!!m[key]))
  for(const n of $all('#marks .inline-text'))n.classList.toggle('selected',n.mark===m)
  updateEditorControls()
@@ -429,9 +448,32 @@ function textOverlay(m,box,scale){
  const remove=button('×',actions,e=>{e.stopPropagation();if(busy)return;marks.splice(marks.indexOf(m),1);if(selectedText===m)selectedText=null;paint()});remove.setAttribute('aria-label','Remove text')
  position();return input
 }
+function existingOverlay(run,box,scale){
+ const original=run.original,edit=marks.find(m=>m.page===page&&m.type==='Edit existing text'&&m.original===original),active=get('mark')==='Edit text',selected=selectedExisting===original
+ if(!active&&!edit)return
+ const el=make('div',undefined,box,'existing-run'+(edit?' changed':'')+(selected?' selected':''))
+ Object.assign(el.style,{left:run.x*scale+'px',top:run.y*scale+'px',width:Math.max(14,run.w*scale)+'px',height:Math.max(12,run.h*scale)+'px',transform:'rotate('+run.angle+'rad)',fontSize:Math.max(8,run.size*scale)+'px',fontFamily:run.font})
+ el.onclick=e=>e.stopPropagation()
+ if(selected&&active){
+  const input=make('input',undefined,el,'existing-value');input.type='text';input.spellcheck=false;input.autocomplete='off';input.maxLength=2000;input.setAttribute('aria-label','Edit existing text');input.value=edit?.value??original
+  const sync=()=>{
+    const value=input.value
+    let m=marks.find(m=>m.page===page&&m.type==='Edit existing text'&&m.original===original)
+    if(value===original){if(m)marks.splice(marks.indexOf(m),1)}else if(m)m.value=value;else marks.push({type:'Edit existing text',page,original,value})
+    const ctx=$('page').getContext('2d');ctx.save();ctx.font=run.size*scale+'px '+run.font;const width=ctx.measureText(value||' ').width;ctx.restore();input.style.width=Math.max(22,run.w*scale+4,width+8)+'px'
+  }
+  sync();input.oninput=sync;input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();selectedExisting=null;paint()}else if(e.key==='Escape'){e.preventDefault();selectedExisting=null;paint()}}
+  return input
+ }
+ if(active){
+  const hit=button(edit?.value??'',el,e=>{e.stopPropagation();if(busy)return;selectedExisting=original;selectedText=null;paint();const input=$('marks').querySelector('.existing-value');input?.focus();input?.select()});hit.className='existing-hit';if(edit)hit.style.minWidth='max-content';hit.setAttribute('aria-label','Edit existing: '+original);hit.title='Edit existing text: '+original
+ }else make('span',edit.value,el,'existing-pending')
+}
 function paint(){
- const box=$('marks');box.replaceChildren();const scale=box.clientWidth/pointWidth
+ const box=$('marks');box.replaceChildren();if(!pointWidth||!box.clientWidth)return;const scale=box.clientWidth/pointWidth
+ if(id==='edit')for(const run of existingRuns)existingOverlay(run,box,scale)
  for(const m of marks.filter(m=>m.page===page)){
+ if(m.type==='Edit existing text')continue
  if(id==='edit'&&m.type==='Text'){textOverlay(m,box,scale);continue}
  const el=make(m.img?'img':'span',m.img?undefined:m.value,box)
  Object.assign(el.style,{left:m.x*scale+'px',top:m.y*scale+'px',fontSize:m.size*scale+'px',color:m.color,fontFamily:'Arial'})
@@ -450,6 +492,7 @@ window.onresize=()=>{if(!$('preview').hidden)paint()}
 $('sheet').onclick=async e=>{
  if(busy)return
  const rect=$('sheet').getBoundingClientRect(),s=pointWidth/rect.width,type=get('mark'),v=version
+ if(id==='edit'&&type==='Edit text'){selectedExisting=null;paint();return toast('Select a highlighted text run to edit it.')}
  const m={type,page,x:(e.clientX-rect.left)*s,y:(e.clientY-rect.top)*s,size:Math.max(5,Math.min(150,+get('sizePt'))),color:get('color')||'#1860bc',w:Math.max(5,+get('width')),h:Math.max(5,+get('height')),value:'',choices:get('choices')}
  if(type==='Text'&&id==='edit'){m.font=get('font');m.bold=$('style-bold').getAttribute('aria-pressed')==='true';m.italic=$('style-italic').getAttribute('aria-pressed')==='true';selectedText=m}
  else if(type==='Text'||id==='form'){m.value=get('label').trim();if(!m.value)return toast('Enter text or a field name first.')}

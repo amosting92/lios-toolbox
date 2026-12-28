@@ -42,3 +42,12 @@ const changed=await load((await run('edit',{findText:'Test page',replacement:'Fi
 const stream=changed.context.lookup(changed.getPage(0).node.Contents().get(0))
 assert.ok(Buffer.from(PDFLib.decodePDFRawStream(stream).decode()).toString('latin1').includes(Buffer.from('Final page').toString('hex')))
 console.log('text replacement pass')
+
+const {replaceSelectedRuns,simpleTextCounts}=await import('./public/replace.js')
+const duplicate=await PDFDocument.create(),dp=duplicate.addPage([300,400])
+dp.drawText('SAME',{x:20,y:350});dp.drawText('SAME',{x:20,y:300})
+const reloaded=await PDFDocument.load(await duplicate.save())
+assert.equal(simpleTextCounts(reloaded,1).get('SAME'),2)
+assert.throws(()=>replaceSelectedRuns(reloaded,[{page:1,original:'SAME',value:'OTHER'}]),/uniquely editable/)
+assert.equal(simpleTextCounts(reloaded,1).get('SAME'),2)
+console.log('direct replacement duplicate guard pass')
