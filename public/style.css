@@ -83,3 +83,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,su
 @media(max-width:350px){.welcome-story{grid-template-columns:1fr 75px;padding:15px}.welcome-content{padding:15px}.welcome-flow li{padding:8px 5px}.welcome-flow small{font-size:9px}}
 
 @media(max-width:670px){.welcome-story{padding-block:15px}.welcome-content{padding-block:15px}.welcome-brand{margin-bottom:9px}.welcome-flow li{padding-block:8px}.welcome-facts{padding-block:10px}.welcome-care{margin:10px 0}.welcome-check{padding:9px}.welcome-content h3{margin:5px 0}.welcome-intro{line-height:1.4}}
+
+.workspace-flow{display:flex;align-items:center;gap:12px;padding:14px 16px;border:1px solid var(--line);background:var(--surface);border-radius:14px;margin:19px 0 4px}
+.workspace-flow-icon{font:bold 22px Georgia,serif;background:var(--pale);color:var(--green);height:42px;width:42px;flex:0 0 42px;border-radius:10px;display:grid;place-items:center}
+.workspace-flow b{font-size:14px}.workspace-flow p{font-size:12px}.workspace-local{margin-left:auto;white-space:nowrap;color:var(--green);font-weight:650;font-size:12px}
+.workspace-mode .workspace-result-label{font-size:13px;font-weight:700;color:var(--green);margin-bottom:6px}.workspace-mode #results a{overflow-wrap:anywhere}
+.workspace-mode #continue{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+@media(max-width:760px){nav button{padding:7px 11px}.workspace-flow{flex-wrap:wrap}.workspace-flow>div{flex:1;min-width:0}.workspace-local{font-size:10px;margin-left:54px}}
+@media(max-width:350px){nav button{padding:6px 8px;font-size:13px}}

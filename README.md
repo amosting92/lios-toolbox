@@ -11,7 +11,7 @@
 - Merge, split, compress, rotate, delete, extract and reorder pages.
 - Edit simple text, add overlays, fill forms, place signature images and prepare interactive fields. Add watermarks or page numbers, edit metadata or attempt a PDF rewrite.
 - Protect with AES-256, remove protection using the known password or sign using a P12/PFX digital ID.
-- Use Desk to carry a downloaded result into a new operation. Batch runs each input separately and packs multiple outputs in a ZIP. Click the Find icon to open the tool search; Ctrl/Cmd + K also opens it. Escape or the icon closes it.
+- Use Workspace to apply operations locally, carry the PDF result into another operation without downloading, and download explicitly when ready. Batch runs each input separately and packs multiple outputs in a ZIP. Click the Find icon to open the tool search; Ctrl/Cmd + K also opens it. Escape or the icon closes it.
 
 ## What to expect
 
